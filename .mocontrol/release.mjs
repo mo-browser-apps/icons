@@ -8,6 +8,7 @@ import {
   mkdir,
   rm,
   copyFile,
+  lstat,
 } from 'node:fs/promises';
 import { createReadStream, createWriteStream, existsSync } from 'node:fs';
 import { Readable } from 'node:stream';
@@ -22,9 +23,11 @@ const version = env.RELEASE_VERSION;
 const target = env.RELEASE_TARGET;
 const platform = target === 'windows' ? 'windows' : 'macos';
 const architecture = target === 'macos' ? 'arm64' : 'x64';
+const channel = env.RELEASE_CHANNEL || 'production';
 if (
   !['macos', 'macos-x64', 'windows'].includes(target) ||
-  !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version ?? '')
+  !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version ?? '') ||
+  !/^[a-z][a-z0-9-]{0,19}$/.test(channel)
 )
   throw new Error('Invalid release target');
 async function call(operation, fields = {}) {
@@ -50,6 +53,8 @@ async function call(operation, fields = {}) {
       notes: env.RELEASE_NOTES ?? '',
       dispatchId: env.RELEASE_DISPATCH_ID ?? '',
       sourceCommit: env.RELEASE_SOURCE_COMMIT,
+      // MoControl refuses to register a channel release that doesn't echo its channel.
+      ...(channel === 'production' ? {} : { channel }),
       ...fields,
     }),
     signal: AbortSignal.timeout(120000),
@@ -167,6 +172,49 @@ async function put(target, file, size) {
   if (!response.ok && response.status !== 412)
     throw new Error(`Artifact upload failed (${response.status})`);
 }
+/**
+ * With a badge, each icon MoControl drew for the channel replaces the app icon it was drawn from, in
+ * this checkout only. An app icon changed since then keeps its own look.
+ */
+async function useBadgedIcons() {
+  if (channel === 'production' || env.RELEASE_BADGE !== 'true') return;
+  const folder = `.mocontrol/channels/${channel}`;
+  const isFile = (path) =>
+    lstat(path).then(
+      (found) => found.isFile(),
+      () => false,
+    );
+  let source = {};
+  try {
+    if (existsSync(`${folder}/source.json`))
+      source = JSON.parse(await readFile(`${folder}/source.json`, 'utf8'));
+  } catch {
+    console.log(`${folder}/source.json can't be read; the build keeps the app's icons.`);
+  }
+  if (!Object.keys(source).length)
+    console.log(`No badged icons in ${folder}; the build keeps the app's icons.`);
+  for (const [path, sha] of Object.entries(source)) {
+    // A relative icon path: no `..`, backslash, drive letter or control character.
+    const inside =
+      /^[^/\\:\p{Cc}][^\\:\p{Cc}]*\.(icns|ico|png)$/iu.test(path) &&
+      !path.split('/').includes('..');
+    if (!inside || !(await isFile(`${folder}/${path}`))) {
+      console.log(`${path} has no badged copy; the build keeps it.`);
+      continue;
+    }
+    const bytes = (await isFile(path)) && (await readFile(path));
+    if (
+      bytes &&
+      createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex') === sha
+    )
+      await copyFile(`${folder}/${path}`, path);
+    else
+      console.log(
+        `${path} changed since MoControl drew its badge; the build keeps it. Update the release files in MoControl.`,
+      );
+  }
+}
+
 if (command === 'register') {
   const release = await call('register').catch(async (error) => {
     // 409: no pending reservation for this run. 400: inputs MoControl never sends, typed in GitHub.
@@ -194,6 +242,7 @@ if (command === 'register') {
   const config = JSON.parse(await readFile('mobrowser.conf.json', 'utf8'));
   const [major, minor, patch] = version.split('.');
   config.app.version = { major, minor, patch };
+  await useBadgedIcons();
   if (env.RELEASE_SIGN !== 'true') {
     if (config.app.bundle.macOS)
       for (const key of [
@@ -236,7 +285,11 @@ if (command === 'register') {
   const file = `${directory}/${files[0]}`;
   const config = JSON.parse(await readFile('mobrowser.conf.json', 'utf8'));
   const artifact = {
-    filename: installerName(config.app?.name, extension),
+    // The channel names the installer, as in `myapp-beta-1.4.0-macos-arm64.dmg`.
+    filename: installerName(
+      channel === 'production' ? config.app?.name : `${config.app?.name ?? 'app'} ${channel}`,
+      extension,
+    ),
     ...(await digest(file)),
     platform,
     architecture,
