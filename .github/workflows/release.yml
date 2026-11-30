@@ -38,6 +38,16 @@ on:
         description: MoControl release reservation
         required: true
         type: string
+      channel:
+        description: Release channel
+        required: false
+        default: production
+        type: string
+      badge:
+        description: Build the channel with its badged icons
+        required: false
+        default: false
+        type: boolean
 permissions:
   contents: read
 concurrency:
@@ -70,6 +80,8 @@ jobs:
       RELEASE_VERSION: ${{ inputs.version }}
       RELEASE_NOTES: ${{ inputs.release_notes }}
       RELEASE_DISPATCH_ID: ${{ inputs.dispatch_id }}
+      RELEASE_CHANNEL: ${{ inputs.channel }}
+      RELEASE_BADGE: ${{ inputs.badge }}
       MOCONTROL_RELEASE_URL: ${{ vars.MOCONTROL_RELEASE_URL }}
       MOCONTROL_ORGANIZATION_ID: ${{ vars.MOCONTROL_ORGANIZATION_ID }}
       MOCONTROL_APP_ID: ${{ vars.MOCONTROL_APP_ID }}
@@ -207,6 +219,7 @@ jobs:
       RELEASE_VERSION: ${{ inputs.version }}
       RELEASE_NOTES: ${{ inputs.release_notes }}
       RELEASE_DISPATCH_ID: ${{ inputs.dispatch_id }}
+      RELEASE_CHANNEL: ${{ inputs.channel }}
       MOCONTROL_RELEASE_URL: ${{ vars.MOCONTROL_RELEASE_URL }}
       MOCONTROL_ORGANIZATION_ID: ${{ vars.MOCONTROL_ORGANIZATION_ID }}
       MOCONTROL_APP_ID: ${{ vars.MOCONTROL_APP_ID }}
@@ -249,7 +262,14 @@ jobs:
             echo "::warning::Tag $tag is not at the released commit, so the installers were not attached to its GitHub Release."
             exit 0
           fi
+          # A channel build is a prerelease, so it never becomes the repository's latest release.
+          channel_flags=()
+          if [ "$RELEASE_CHANNEL" != production ]; then
+            [[ "$RELEASE_CHANNEL" =~ ^[a-z][a-z0-9-]{0,19}$ ]] || exit 1
+            channel_flags=(--prerelease)
+          fi
+          title="$RELEASE_VERSION${channel_flags:+ ($RELEASE_CHANNEL)}"
           # GitHub's generated notes follow the notes: a release without text shows the tagged commit's message.
           gh release view "$tag" > /dev/null 2>&1 ||
-            gh release create "$tag" --target "$RELEASE_SOURCE_COMMIT" --title "$RELEASE_VERSION" --generate-notes --notes-file - <<< "$RELEASE_NOTES"
+            gh release create "$tag" --target "$RELEASE_SOURCE_COMMIT" --title "$title" "${channel_flags[@]}" --generate-notes --notes-file - <<< "$RELEASE_NOTES"
           gh release upload "$tag" "$INSTALLERS"/* --clobber
