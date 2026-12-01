@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { dirname, resolve } from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 import {
   appendFile,
   readFile,
@@ -13,6 +15,7 @@ import {
 import { createReadStream, createWriteStream, existsSync } from 'node:fs';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { spawnSync } from 'node:child_process';
 
 const env = process.env;
 const command = process.argv[2];
@@ -215,6 +218,111 @@ async function useBadgedIcons() {
   }
 }
 
+/**
+ * Totals and the first 500 tests of the JUnit report at `file`, sized for MoControl, which shows their
+ * text as is; the first 50 failed ones keep their failure. `files` are the failed tests' attachments,
+ * to upload with the report.
+ */
+function testReport(file, xml) {
+  const decode = (text) =>
+    text
+      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+      .replace(/&(lt|gt|quot|apos|amp|#\d+|#x[\da-f]+);/gi, (_, entity) =>
+        entity[0] === '#'
+          ? String.fromCodePoint(
+              entity[1].toLowerCase() === 'x'
+                ? parseInt(entity.slice(2), 16)
+                : Number(entity.slice(1)),
+            )
+          : { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' }[entity.toLowerCase()],
+      );
+  const attributes = (text) =>
+    Object.fromEntries(
+      [...text.matchAll(/([\w:-]+)="([^"]*)"/g)].map(([, name, value]) => [name, decode(value)]),
+    );
+  const root = process.cwd().replaceAll('\\', '/');
+  // Paths inside the checkout lose its folder; other absolute paths keep their file name.
+  const relative = (text) =>
+    text
+      .replaceAll(`${root}/`, '')
+      .replaceAll(`${root.replaceAll('/', '\\')}\\`, '')
+      .replace(/(?:[A-Za-z]:)?[\\/](?:[^\s\\/:'"()[\]]+[\\/])+(?=[^\s\\/]+)/g, '');
+  const clip = (text, max) => (text && text.length > max ? `${text.slice(0, max - 1)}…` : text);
+  // What MoControl names each attachment by; others, such as Playwright's error context, go unnamed.
+  const kinds = {
+    screenshot: /\.(png|jpe?g|webp)$/i,
+    trace: /trace.*\.zip$/i,
+    video: /\.(webm|mp4)$/i,
+    log: /\.(log|txt)$/i,
+  };
+  let total = 0,
+    failed = 0,
+    detailed = 0;
+  const cases = [],
+    files = [];
+  for (const [, head, body = ''] of xml.matchAll(
+    /<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g,
+  )) {
+    const test = attributes(head);
+    const seconds = Number(test.time);
+    const listed = {
+      name: clip(test.name ?? 'Unnamed test', 300),
+      file: clip(test.classname ? relative(test.classname) : null, 300),
+      durationMs: Number.isFinite(seconds) && seconds >= 0 ? Math.round(seconds * 1000) : null,
+    };
+    // Skipped tests neither pass nor fail.
+    if (/<skipped\b/.test(body)) {
+      cases.push({ ...listed, state: 'skipped' });
+      continue;
+    }
+    total++;
+    const failure = /<(failure|error)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1>)/.exec(body);
+    if (!failure) {
+      cases.push({ ...listed, state: 'passed' });
+      continue;
+    }
+    failed++;
+    // Relative to the report's folder.
+    const attached = [...body.matchAll(/\[\[ATTACHMENT\|([^\]\n]+)\]\]/g)].map(([, path]) =>
+      resolve(dirname(file), path.trim()),
+    );
+    files.push(...attached);
+    if (detailed === 50) {
+      cases.push({ ...listed, state: 'failed' });
+      continue;
+    }
+    detailed++;
+    // Playwright's text: a heading naming the test, then the error and its context, ANSI-coloured.
+    const lines = stripVTControlCharacters(decode(failure[3] ?? '')).split('\n');
+    const error = lines.findIndex((line) => /^\s*Error:/.test(line));
+    const message =
+      attributes(failure[2]).message ||
+      (error >= 0 ? lines[error].trim().replace(/^Error:\s*/, '') : null);
+    const rest = lines.slice(error >= 0 ? error + 1 : 1);
+    while (rest.length && !rest[0].trim()) rest.shift();
+    const shown = rest.slice(0, 15);
+    const indent = Math.min(
+      ...shown.filter((line) => line.trim()).map((line) => /^\s*/.exec(line)[0].length),
+    );
+    const details = shown
+      .map((line) => line.slice(Number.isFinite(indent) ? indent : 0).trimEnd())
+      .join('\n')
+      .trimEnd();
+    cases.push({
+      ...listed,
+      state: 'failed',
+      message: clip(message && relative(message), 500),
+      details: clip(relative(details) || null, 2000),
+      attachments: Object.keys(kinds).filter((kind) =>
+        attached.some((path) => kinds[kind].test(path)),
+      ),
+    });
+  }
+  // Failed tests first, as MoControl lists them, so a long report keeps them all.
+  cases.sort((a, b) => Number(b.state === 'failed') - Number(a.state === 'failed'));
+  return { summary: { total, failed, cases: cases.slice(0, 500) }, files };
+}
+
 if (command === 'register') {
   const release = await call('register').catch(async (error) => {
     // 409: no pending reservation for this run. 400: inputs MoControl never sends, typed in GitHub.
@@ -348,5 +456,75 @@ if (command === 'register') {
     // A run that ends after the installer is published doesn't change the release.
     if (release?.state !== 'published')
       await summary(command === 'failed' ? `failed during ${during[failureStage]}.` : 'cancelled.');
+  }
+} else if (command === 'testing') {
+  await call('tests', { target, tests: { state: 'running' } }).catch(async (error) => {
+    if (error.status !== 409 && error.status !== 400) throw error;
+    await stage({ unreserved: true });
+    throw new Error(
+      'MoControl has no pending release for this run: it was started or re-run in GitHub, or MoControl already ended it. Start releases from MoControl.',
+    );
+  });
+} else if (command === 'test') {
+  const script = JSON.parse(await readFile('package.json', 'utf8')).scripts?.test;
+  // npm init's placeholder only fails, so it counts as no tests, as MoControl's settings say.
+  if (typeof script !== 'string' || !script.trim() || script.includes('Error: no test specified')) {
+    console.log('No test script in package.json; building without tests.');
+    await stage({ tests: 'skipped' });
+    await call('tests', { target, tests: { state: 'skipped' } });
+  } else {
+    const junit = `${process.cwd()}/drover/junit.xml`.replaceAll('\\', '/');
+    await rm(junit, { force: true });
+    // MōBrowser's e2e tests run on Playwright, which writes a JUnit report MoControl shows failures from.
+    const playwright = script.trim() === 'mobrowser test:e2e';
+    const started = Date.now();
+    const { status } = spawnSync(
+      'npm',
+      playwright ? ['test', '--', '--reporter=list,junit'] : ['test'],
+      {
+        stdio: 'inherit',
+        shell: process.platform === 'win32',
+        env: playwright ? { ...env, PLAYWRIGHT_JUNIT_OUTPUT_FILE: junit } : env,
+      },
+    );
+    const report = existsSync(junit) ? testReport(junit, await readFile(junit, 'utf8')) : null;
+    await stage({
+      tests: status === 0 ? 'passed' : 'failed',
+      report: { ...report?.summary, durationMs: Date.now() - started },
+    });
+    // The results the failure list links to: the report and each failed test's attachments.
+    if (env.GITHUB_OUTPUT && report)
+      await appendFile(
+        env.GITHUB_OUTPUT,
+        `results<<EOF\n${[junit, ...report.files.filter((file) => existsSync(file))].join('\n')}\nEOF\n`,
+      );
+    if (status !== 0) process.exit(1);
+  }
+} else if (command === 'tested') {
+  const { unreserved, tests, report } = await readStage();
+  if (!unreserved && tests !== 'skipped') {
+    // A run cancelled during tests, or a step before them that failed, still ends the release.
+    const state =
+      env.JOB_STATUS === 'cancelled' ? 'cancelled' : tests === 'passed' ? 'passed' : 'failed';
+    const resultsUrl = env.TEST_RESULTS_URL?.startsWith('https://') ? env.TEST_RESULTS_URL : null;
+    const release = await call('tests', {
+      target,
+      tests: {
+        total: null,
+        failed: null,
+        durationMs: null,
+        failures: [],
+        cases: [],
+        ...report,
+        state,
+        resultsUrl: state === 'failed' ? resultsUrl : null,
+        // Only tests that ran to the end may still release when the app releases anyway.
+        completed: (tests === 'passed' || tests === 'failed') && env.JOB_STATUS === 'success',
+      },
+    });
+    if (env.GITHUB_STEP_SUMMARY)
+      await appendFile(env.GITHUB_STEP_SUMMARY, `**Tests ${targetName} ${version}:** ${state}.\n`);
+    // MoControl keeps the release queued to build, or ends it: then no installer builds.
+    if (release.state !== 'queued') process.exit(1);
   }
 } else throw new Error('Unknown release command');

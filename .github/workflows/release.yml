@@ -48,13 +48,93 @@ on:
         required: false
         default: false
         type: boolean
+      tests:
+        description: Run the repository's tests before building
+        required: false
+        default: false
+        type: boolean
 permissions:
   contents: read
 concurrency:
   group: mocontrol-release-${{ inputs.version }}
   cancel-in-progress: false
 jobs:
+  # Each platform's tests on its own runner, before any installer builds. Failing tests on one stop
+  # them all unless the app releases anyway: MoControl says which when the results are recorded.
+  test:
+    name: ${{ matrix.target }} tests
+    if: inputs.tests
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(inputs.targets || inputs.platforms) }}
+    runs-on: ${{ matrix.target == 'windows' && 'windows-2022' || 'macos-15' }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      RELEASE_TARGET: ${{ matrix.target }}
+      # Mac installers build on one Apple silicon runner, so the first one's tests are theirs.
+      RELEASE_TESTS_SHARED: ${{ matrix.target == 'macos-x64' && contains(fromJSON(inputs.targets || inputs.platforms), 'macos') }}
+      RELEASE_SOURCE_COMMIT: ${{ inputs.source_commit }}
+      RELEASE_VERSION: ${{ inputs.version }}
+      RELEASE_NOTES: ${{ inputs.release_notes }}
+      RELEASE_DISPATCH_ID: ${{ inputs.dispatch_id }}
+      RELEASE_CHANNEL: ${{ inputs.channel }}
+      MOCONTROL_RELEASE_URL: ${{ vars.MOCONTROL_RELEASE_URL }}
+      MOCONTROL_ORGANIZATION_ID: ${{ vars.MOCONTROL_ORGANIZATION_ID }}
+      MOCONTROL_APP_ID: ${{ vars.MOCONTROL_APP_ID }}
+      MOCONTROL_RELEASE_TOKEN: ${{ secrets.MOCONTROL_RELEASE_TOKEN }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        if: env.RELEASE_TESTS_SHARED != 'true'
+        with:
+          ref: ${{ inputs.source_commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        if: env.RELEASE_TESTS_SHARED != 'true'
+        with:
+          node-version: '24'
+      - name: Register test run
+        if: env.RELEASE_TESTS_SHARED != 'true'
+        run: node .mocontrol/release.mjs testing
+      - name: Install dependencies
+        if: env.RELEASE_TESTS_SHARED != 'true'
+        run: npm ci
+      # Ubuntu blocks the user namespaces Chromium sandboxes with, which e2e tests of desktop apps need.
+      - name: Allow app sandboxes
+        if: env.RELEASE_TESTS_SHARED != 'true' && runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Run tests
+        id: tests
+        if: env.RELEASE_TESTS_SHARED != 'true'
+        # Recording the results decides whether failing tests end the job.
+        continue-on-error: true
+        # Linux gets a virtual display for tests that open the app's window.
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}node .mocontrol/release.mjs test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: results
+        if: steps.tests.outcome == 'failure' && steps.tests.outputs.results
+        continue-on-error: true
+        with:
+          name: test-results-${{ matrix.target }}
+          path: ${{ steps.tests.outputs.results }}
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Record test results
+        if: always() && env.RELEASE_TESTS_SHARED != 'true'
+        env:
+          JOB_STATUS: ${{ job.status }}
+          TEST_RESULTS_URL: ${{ steps.results.outputs.artifact-url }}
+        run: node .mocontrol/release.mjs tested
   release:
+    # Runs when every platform's tests passed, weren't asked for, or failed in an app that releases anyway.
+    needs: test
+    if: ${{ !cancelled() && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
     name: ${{ matrix.target }} installer
     strategy:
       fail-fast: false
@@ -207,6 +287,8 @@ jobs:
   publish:
     name: Publish installers
     needs: release
+    # A skipped test job would skip this job too without its own condition.
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
