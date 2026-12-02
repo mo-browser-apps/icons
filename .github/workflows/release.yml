@@ -1,4 +1,4 @@
-name: MoControl Release
+name: Drover Release
 run-name: Release ${{ inputs.version }} • ${{ inputs.dispatch_id }}
 on:
   workflow_dispatch:
@@ -20,7 +20,7 @@ on:
         description: Artifact destination
         required: true
         type: choice
-        options: [mocontrol]
+        options: [drover]
       source_commit:
         description: Exact application source commit
         required: true
@@ -35,7 +35,7 @@ on:
         default: ''
         type: string
       dispatch_id:
-        description: MoControl release reservation
+        description: Drover release reservation
         required: true
         type: string
       channel:
@@ -56,11 +56,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: mocontrol-release-${{ inputs.version }}
+  group: drover-release-${{ inputs.version }}
   cancel-in-progress: false
 jobs:
   # Each platform's tests on its own runner, before any installer builds. Failing tests on one stop
-  # them all unless the app releases anyway: MoControl says which when the results are recorded.
+  # them all unless the app releases anyway: Drover says which when the results are recorded.
   test:
     name: ${{ matrix.target }} tests
     if: inputs.tests
@@ -85,10 +85,10 @@ jobs:
       RELEASE_NOTES: ${{ inputs.release_notes }}
       RELEASE_DISPATCH_ID: ${{ inputs.dispatch_id }}
       RELEASE_CHANNEL: ${{ inputs.channel }}
-      MOCONTROL_RELEASE_URL: ${{ vars.MOCONTROL_RELEASE_URL }}
-      MOCONTROL_ORGANIZATION_ID: ${{ vars.MOCONTROL_ORGANIZATION_ID }}
-      MOCONTROL_APP_ID: ${{ vars.MOCONTROL_APP_ID }}
-      MOCONTROL_RELEASE_TOKEN: ${{ secrets.MOCONTROL_RELEASE_TOKEN }}
+      DROVER_RELEASE_URL: ${{ vars.DROVER_RELEASE_URL }}
+      DROVER_ORGANIZATION_ID: ${{ vars.DROVER_ORGANIZATION_ID }}
+      DROVER_APP_ID: ${{ vars.DROVER_APP_ID }}
+      DROVER_RELEASE_TOKEN: ${{ secrets.DROVER_RELEASE_TOKEN }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         if: env.RELEASE_TESTS_SHARED != 'true'
@@ -101,7 +101,7 @@ jobs:
           node-version: '24'
       - name: Register test run
         if: env.RELEASE_TESTS_SHARED != 'true'
-        run: node .mocontrol/release.mjs testing
+        run: node .drover/release.mjs testing
       - name: Install dependencies
         if: env.RELEASE_TESTS_SHARED != 'true'
         run: npm ci
@@ -115,7 +115,7 @@ jobs:
         # Recording the results decides whether failing tests end the job.
         continue-on-error: true
         # Linux gets a virtual display for tests that open the app's window.
-        run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}node .mocontrol/release.mjs test
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}node .drover/release.mjs test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: results
         if: steps.tests.outcome == 'failure' && steps.tests.outputs.results
@@ -130,7 +130,7 @@ jobs:
         env:
           JOB_STATUS: ${{ job.status }}
           TEST_RESULTS_URL: ${{ steps.results.outputs.artifact-url }}
-        run: node .mocontrol/release.mjs tested
+        run: node .drover/release.mjs tested
   release:
     # Runs when every platform's tests passed, weren't asked for, or failed in an app that releases anyway.
     needs: test
@@ -162,10 +162,10 @@ jobs:
       RELEASE_DISPATCH_ID: ${{ inputs.dispatch_id }}
       RELEASE_CHANNEL: ${{ inputs.channel }}
       RELEASE_BADGE: ${{ inputs.badge }}
-      MOCONTROL_RELEASE_URL: ${{ vars.MOCONTROL_RELEASE_URL }}
-      MOCONTROL_ORGANIZATION_ID: ${{ vars.MOCONTROL_ORGANIZATION_ID }}
-      MOCONTROL_APP_ID: ${{ vars.MOCONTROL_APP_ID }}
-      MOCONTROL_RELEASE_TOKEN: ${{ secrets.MOCONTROL_RELEASE_TOKEN }}
+      DROVER_RELEASE_URL: ${{ vars.DROVER_RELEASE_URL }}
+      DROVER_ORGANIZATION_ID: ${{ vars.DROVER_ORGANIZATION_ID }}
+      DROVER_APP_ID: ${{ vars.DROVER_APP_ID }}
+      DROVER_RELEASE_TOKEN: ${{ secrets.DROVER_RELEASE_TOKEN }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -175,11 +175,11 @@ jobs:
         with:
           node-version: '24'
       - name: Register reserved release attempt
-        run: node .mocontrol/release.mjs register
+        run: node .drover/release.mjs register
       - name: Install dependencies and prepare version
         run: |
           npm ci
-          node .mocontrol/release.mjs prepare
+          node .drover/release.mjs prepare
       - name: Build unsigned installer
         if: env.RELEASE_SIGN != 'true'
         run: |
@@ -197,7 +197,7 @@ jobs:
           MACOS_APPLE_PASSWORD: ${{ secrets.MAC_APPLE_PASSWORD }}
         run: |
           set -euo pipefail
-          node .mocontrol/release.mjs signing
+          node .drover/release.mjs signing
           keychain="$RUNNER_TEMP/signing.keychain-db"
           keychain_password="$(openssl rand -hex 24)"
           security create-keychain -p "$keychain_password" "$keychain"
@@ -218,11 +218,11 @@ jobs:
           xcrun stapler validate "$app"
           spctl --assess --type exec --verbose=4 "$app"
           npm run pack -- $RELEASE_BUILD_FLAGS
-          node .mocontrol/release.mjs verified
+          node .drover/release.mjs verified
       - name: Build Windows
         if: env.RELEASE_TARGET == 'windows' && env.RELEASE_SIGN == 'true'
         run: |
-          node .mocontrol/release.mjs signing
+          node .drover/release.mjs signing
           npm run build
       - name: Sign Windows application
         if: env.RELEASE_TARGET == 'windows' && env.RELEASE_SIGN == 'true'
@@ -266,10 +266,10 @@ jobs:
           $files += Get-ChildItem build/dist/win-x64/pack -File -Filter *.exe
           $unsigned = $files | Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne 'Valid' }
           if ($unsigned) { throw "Unsigned files: $($unsigned.FullName -join ', ')" }
-          node .mocontrol/release.mjs verified
+          node .drover/release.mjs verified
       - name: Upload installer
         id: upload
-        run: node .mocontrol/release.mjs upload
+        run: node .drover/release.mjs upload
       # Kept for the publish job to attach to the GitHub Release, which is optional.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         continue-on-error: true
@@ -279,10 +279,10 @@ jobs:
           retention-days: 1
       - name: Record failure
         if: failure()
-        run: node .mocontrol/release.mjs failed
+        run: node .drover/release.mjs failed
       - name: Record cancellation
         if: cancelled()
-        run: node .mocontrol/release.mjs cancelled
+        run: node .drover/release.mjs cancelled
   # Runs only when every installer uploaded, so all platforms publish the version or none does.
   publish:
     name: Publish installers
@@ -302,16 +302,16 @@ jobs:
       RELEASE_NOTES: ${{ inputs.release_notes }}
       RELEASE_DISPATCH_ID: ${{ inputs.dispatch_id }}
       RELEASE_CHANNEL: ${{ inputs.channel }}
-      MOCONTROL_RELEASE_URL: ${{ vars.MOCONTROL_RELEASE_URL }}
-      MOCONTROL_ORGANIZATION_ID: ${{ vars.MOCONTROL_ORGANIZATION_ID }}
-      MOCONTROL_APP_ID: ${{ vars.MOCONTROL_APP_ID }}
-      MOCONTROL_RELEASE_TOKEN: ${{ secrets.MOCONTROL_RELEASE_TOKEN }}
+      DROVER_RELEASE_URL: ${{ vars.DROVER_RELEASE_URL }}
+      DROVER_ORGANIZATION_ID: ${{ vars.DROVER_ORGANIZATION_ID }}
+      DROVER_APP_ID: ${{ vars.DROVER_APP_ID }}
+      DROVER_RELEASE_TOKEN: ${{ secrets.DROVER_RELEASE_TOKEN }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ inputs.source_commit }}
           persist-credentials: false
-          sparse-checkout: .mocontrol
+          sparse-checkout: .drover
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
@@ -319,7 +319,7 @@ jobs:
       - name: Publish installers
         run: |
           for target in $RELEASE_TARGETS; do
-            RELEASE_TARGET="$target" node .mocontrol/release.mjs publish
+            RELEASE_TARGET="$target" node .drover/release.mjs publish
           done
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         id: installers
