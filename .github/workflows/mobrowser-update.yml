@@ -1,4 +1,4 @@
-name: MoControl MōBrowser Update
+name: Drover MōBrowser Update
 run-name: Update MōBrowser to ${{ inputs.version }}
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: mocontrol-mobrowser-update-${{ inputs.version }}
+  group: drover-mobrowser-update-${{ inputs.version }}
   cancel-in-progress: false
 jobs:
   update:
@@ -22,7 +22,7 @@ jobs:
       pull-requests: write
     env:
       VERSION: ${{ inputs.version }}
-      BRANCH: mocontrol/mobrowser-${{ inputs.version }}
+      BRANCH: drover/mobrowser-${{ inputs.version }}
       BASE: ${{ github.ref_name }}
       GH_TOKEN: ${{ github.token }}
     steps:
