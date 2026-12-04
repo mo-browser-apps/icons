@@ -29,7 +29,7 @@ const architecture = target === 'macos' ? 'arm64' : 'x64';
 const channel = env.RELEASE_CHANNEL || 'production';
 if (
   !['macos', 'macos-x64', 'windows'].includes(target) ||
-  !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version ?? '') ||
+  !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[a-z][a-z0-9-]*\.[1-9]\d*)?$/.test(version ?? '') ||
   !/^[a-z][a-z0-9-]{0,19}$/.test(channel)
 )
   throw new Error('Invalid release target');
@@ -96,12 +96,19 @@ async function stage(value) {
 }
 // Velopack update packages and feed; outside build/, which a production build removes.
 const releasesDir = `${env.RUNNER_TEMP}/drover-releases-${platform}`.replaceAll('\\', '/');
+// `1.0.1`, or a channel build such as `1.0.1-beta.2`.
+const VERSION = /^(\d+)\.(\d+)\.(\d+)(?:-([a-z][a-z0-9-]*)\.(\d+))?$/;
+// A pre-release version packs into its channel's own Velopack channel, beside production's feed.
+const updateChannel = VERSION.exec(version)[4] ?? '';
+if (updateChannel && updateChannel !== channel) throw new Error('Invalid release target');
 // Velopack channel MoBrowser packs per target; Apple Silicon keeps the bare `osx`.
-const feedName = `releases.${platform === 'windows' ? 'win' : architecture === 'x64' ? 'osx-x64' : 'osx'}.json`;
+const feedName = `releases.${platform === 'windows' ? 'win' : architecture === 'x64' ? 'osx-x64' : 'osx'}${updateChannel ? `-${updateChannel}` : ''}.json`;
+/** SemVer order of two VERSION matches: `1.0.1` follows its channel builds. */
 const compareVersions = (left, right) => {
-  const a = left.split('.').map(Number),
-    b = right.split('.').map(Number);
-  return (a[0] - b[0]) * 1e12 + (a[1] - b[1]) * 1e6 + (a[2] - b[2]);
+  const [a, b] = [left, right].map((value) => VERSION.exec(value));
+  for (const part of [1, 2, 3]) if (a[part] !== b[part]) return a[part] - b[part];
+  if (!a[4] || !b[4]) return Number(!a[4]) - Number(!b[4]);
+  return a[4] !== b[4] ? (a[4] < b[4] ? -1 : 1) : a[5] - b[5];
 };
 /** The installer name: the app name lowercased to `a-z0-9` words joined by dashes, or `app`. */
 function installerName(appName, extension) {
@@ -137,8 +144,7 @@ async function downloadPreviousPackage(updateUrl) {
   }
   const published = (Array.isArray(assets) ? assets : []).filter(
     (asset) =>
-      /^[a-zA-Z0-9][a-zA-Z0-9._-]*\.nupkg$/.test(asset?.FileName) &&
-      /^\d+\.\d+\.\d+$/.test(asset.Version),
+      /^[a-zA-Z0-9][a-zA-Z0-9._-]*\.nupkg$/.test(asset?.FileName) && VERSION.test(asset.Version),
   );
   // Clients only move forward, so an older version would never be offered; finalize rejects it too.
   if (published.some((asset) => compareVersions(asset.Version, version) > 0))
@@ -348,8 +354,23 @@ if (command === 'register') {
   });
 } else if (command === 'prepare') {
   const config = JSON.parse(await readFile('mobrowser.conf.json', 'utf8'));
-  const [major, minor, patch] = version.split('.');
-  config.app.version = { major, minor, patch };
+  // Pre-release versions, update channels and release notes in updates need MōBrowser 2.21.0.
+  const cli = await readFile('node_modules/@mobrowser/cli/package.json', 'utf8').catch(() => '{}');
+  const [cliMajor = 0, cliMinor = 0] = String(JSON.parse(cli).version ?? '')
+    .split('.')
+    .map(Number);
+  const current = cliMajor > 2 || (cliMajor === 2 && cliMinor >= 21);
+  const [, major, minor, patch, label, number] = VERSION.exec(version);
+  if (label && !current)
+    throw new Error(`${version} needs MōBrowser 2.21.0 or later. Update MōBrowser, then release.`);
+  config.app.version = {
+    major,
+    minor,
+    patch,
+    ...(label ? { prerelease: `${label}.${number}` } : {}),
+  };
+  // Undefined drops a channel the repository's config names, so a plain version packs the default one.
+  config.app.updateChannel = updateChannel || undefined;
   await useBadgedIcons();
   if (env.RELEASE_SIGN !== 'true') {
     if (config.app.bundle.macOS)
@@ -371,6 +392,13 @@ if (command === 'register') {
       console.log('Custom update server URL; update files will not be published.');
     else if (pkg.scripts?.pack === 'mobrowser pack') {
       pkg.scripts.pack = `mobrowser pack --releases "${releasesDir}"`;
+      // The feed carries the notes, which the app reads as `AppUpdate.releaseNotes`.
+      if (current && env.RELEASE_NOTES?.trim()) {
+        const notes = `${env.RUNNER_TEMP}/drover-release-notes.md`.replaceAll('\\', '/');
+        await writeFile(notes, env.RELEASE_NOTES);
+        pkg.scripts.pack += ` --release-notes "${notes}"`;
+      } else if (env.RELEASE_NOTES?.trim())
+        console.log('Release notes need MōBrowser 2.21.0 or later; updates will not include them.');
       await writeFile('package.json', JSON.stringify(pkg, null, 2));
       await mkdir(releasesDir, { recursive: true });
       await downloadPreviousPackage(updateUrl);
@@ -393,9 +421,11 @@ if (command === 'register') {
   const file = `${directory}/${files[0]}`;
   const config = JSON.parse(await readFile('mobrowser.conf.json', 'utf8'));
   const artifact = {
-    // The channel names the installer, as in `myapp-beta-1.4.0-macos-arm64.dmg`.
+    // A channel build without a pre-release label names its channel: `myapp-beta-1.4.0-macos-arm64.dmg`.
     filename: installerName(
-      channel === 'production' ? config.app?.name : `${config.app?.name ?? 'app'} ${channel}`,
+      channel === 'production' || updateChannel
+        ? config.app?.name
+        : `${config.app?.name ?? 'app'} ${channel}`,
       extension,
     ),
     ...(await digest(file)),
