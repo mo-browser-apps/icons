@@ -222,8 +222,8 @@ jobs:
       - name: Build Windows
         if: env.RELEASE_TARGET == 'windows' && env.RELEASE_SIGN == 'true'
         run: |
-          node .drover/release.mjs signing
           npm run build
+          node .drover/release.mjs signing
       - name: Sign Windows application
         if: env.RELEASE_TARGET == 'windows' && env.RELEASE_SIGN == 'true'
         uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0

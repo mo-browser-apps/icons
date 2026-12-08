@@ -181,6 +181,53 @@ async function put(target, file, size) {
   if (!response.ok && response.status !== 412)
     throw new Error(`Artifact upload failed (${response.status})`);
 }
+/** Paths of `.cdx.json` files under `directory` written since `since`, outside dependencies. */
+async function sbomFiles(directory, since) {
+  const found = [];
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const path = `${directory}/${entry.name}`;
+    if (entry.isDirectory() && entry.name !== 'node_modules' && entry.name !== '.git')
+      found.push(...(await sbomFiles(path, since)));
+    else if (
+      entry.isFile() &&
+      entry.name.endsWith('.cdx.json') &&
+      (await stat(path)).mtimeMs >= since
+    )
+      found.push(path);
+  }
+  return found;
+}
+/**
+ * The app's CycloneDX SBOM and its digest when Drover asks for one and the app can make it; null
+ * otherwise. An SBOM is extra: the release goes on without it.
+ */
+async function makeSbom() {
+  if (!(await readStage()).sbom) return null;
+  try {
+    const pkg = JSON.parse(await readFile('package.json', 'utf8'));
+    if (!pkg.scripts?.sbom) {
+      console.log('No sbom script in package.json; publishing without an SBOM.');
+      return null;
+    }
+    // shortcut: the CLI doesn't document where it writes the SBOM, so find the file it just wrote.
+    const since = Date.now() - 2000;
+    const { status } = spawnSync('npm', ['run', 'sbom'], {
+      stdio: 'inherit',
+      shell: process.platform === 'win32',
+    });
+    if (status !== 0) throw new Error(`npm run sbom exited with ${status}`);
+    const files = await sbomFiles('.', since);
+    if (files.length !== 1) throw new Error(`found ${files.length} new .cdx.json files, not one`);
+    const digested = await digest(files[0]);
+    // Drover takes an SBOM of up to 100 MiB.
+    if (digested.size === 0 || digested.size > 100 * 1024 ** 2)
+      throw new Error(`${files[0]} is ${digested.size} bytes`);
+    return { file: files[0], ...digested };
+  } catch (error) {
+    console.log(`::warning::No SBOM (${error.message}); publishing without one.`);
+    return null;
+  }
+}
 /**
  * With a badge, each icon Drover drew for the channel replaces the app icon it was drawn from, in
  * this checkout only. An app icon changed since then keeps its own look.
@@ -330,16 +377,18 @@ function testReport(file, xml) {
 }
 
 if (command === 'register') {
-  const release = await call('register').catch(async (error) => {
-    // 409: no pending reservation for this run. 400: inputs Drover never sends, typed in GitHub.
-    if (error.status !== 409 && error.status !== 400) throw error;
-    // There is nothing in Drover for this run to record.
-    await stage({ unreserved: true });
-    await summary('no pending Drover release. Start releases from Drover.');
-    throw new Error(
-      'Drover has no pending release for this run: it was started or re-run in GitHub, or Drover already ended it. Start releases from Drover.',
-    );
-  });
+  const release = await call('register', { separateSigning: platform === 'windows' }).catch(
+    async (error) => {
+      // 409: no pending reservation for this run. 400: inputs Drover never sends, typed in GitHub.
+      if (error.status !== 409 && error.status !== 400) throw error;
+      // There is nothing in Drover for this run to record.
+      await stage({ unreserved: true });
+      await summary('no pending Drover release. Start releases from Drover.');
+      throw new Error(
+        'Drover has no pending release for this run: it was started or re-run in GitHub, or Drover already ended it. Start releases from Drover.',
+      );
+    },
+  );
   if (
     release.details?.destination !== env.RELEASE_DESTINATION ||
     Boolean(release.details?.signing.profileId) !== (env.RELEASE_SIGN === 'true')
@@ -350,6 +399,7 @@ if (command === 'register') {
   await stage({
     failureStage: 'build',
     updateUrl: release.updateUrl ?? null,
+    sbom: release.sbom === true,
     appUrl: release.appUrl?.startsWith('https://') ? release.appUrl : null,
   });
 } else if (command === 'prepare') {
@@ -411,7 +461,6 @@ if (command === 'register') {
 } else if (command === 'verified') {
   await call('progress', { state: 'signing', signingVerified: true });
 } else if (command === 'upload') {
-  await stage({ failureStage: 'publish' });
   const directory = `build/dist/${platform === 'macos' ? 'mac' : 'win'}-${architecture}/pack`;
   const extension = platform === 'macos' ? 'dmg' : 'exe';
   const files = (await readdir(directory)).filter(
@@ -420,14 +469,13 @@ if (command === 'register') {
   if (files.length !== 1) throw new Error('Expected exactly one installer');
   const file = `${directory}/${files[0]}`;
   const config = JSON.parse(await readFile('mobrowser.conf.json', 'utf8'));
+  // A channel build without a pre-release label names its channel: `myapp-beta-1.4.0-macos-arm64.dmg`.
+  const name =
+    channel === 'production' || updateChannel
+      ? config.app?.name
+      : `${config.app?.name ?? 'app'} ${channel}`;
   const artifact = {
-    // A channel build without a pre-release label names its channel: `myapp-beta-1.4.0-macos-arm64.dmg`.
-    filename: installerName(
-      channel === 'production' || updateChannel
-        ? config.app?.name
-        : `${config.app?.name ?? 'app'} ${channel}`,
-      extension,
-    ),
+    filename: installerName(name, extension),
     ...(await digest(file)),
     platform,
     architecture,
@@ -445,8 +493,11 @@ if (command === 'register') {
           })),
       )
     : null;
+  const { file: sbomFile, ...sbomDigest } = (await makeSbom()) ?? {};
+  const sbom = sbomFile && { filename: installerName(name, 'cdx.json'), ...sbomDigest };
   // Sent now, so the publish job needs none of this runner's files.
-  const fields = updates ? { artifact, updates, feed } : { artifact };
+  const fields = { artifact, ...(updates && { updates, feed }), ...(sbom && { sbom }) };
+  await stage({ failureStage: 'publish' });
   const upload = await call('upload', fields);
   await put(upload, file, artifact.size);
   // Each upload call re-signs the URLs, so a slow installer upload can't expire the next one.
@@ -455,6 +506,18 @@ if (command === 'register') {
     const target = targets.find((value) => value.filename === update.filename);
     await put(target, `${releasesDir}/${update.filename}`, update.size);
   }
+  // Drover leaves the SBOM out when the plan no longer includes it, and publishes without one it lacks.
+  if (sbom)
+    try {
+      const target = (await call('upload', fields)).sbom;
+      if (target) await put(target, sbomFile, sbom.size);
+    } catch (error) {
+      console.log(`::warning::SBOM upload failed (${error.message}); publishing without one.`);
+    }
+  // Publishing waits for every installer, so Drover times this upload apart from that wait.
+  await call('progress', { state: 'uploading', uploaded: true }).catch((error) =>
+    console.log(`Drover didn’t record the end of the upload (${error.message}).`),
+  );
   // release.yml keeps this copy, under the published name, for the GitHub Release.
   const kept = `${env.RUNNER_TEMP}/drover-installer`;
   await mkdir(kept, { recursive: true });
