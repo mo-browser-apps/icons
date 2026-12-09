@@ -396,6 +396,16 @@ if (command === 'register') {
     throw new Error('Workflow inputs do not match reserved settings');
   if (release.updateUrl && new URL(release.updateUrl).protocol !== 'https:')
     throw new Error('HTTPS update URL required');
+  // While the app takes feedback: later steps, the app's own build among them, can show a form.
+  if (release.feedback) {
+    const url = new URL(release.feedback.url);
+    if (url.protocol !== 'https:' || !/^[0-9a-f]{32}$/.test(release.feedback.key))
+      throw new Error('Invalid feedback address');
+    await appendFile(
+      env.GITHUB_ENV,
+      `DROVER_FEEDBACK_URL=${url.href}\nDROVER_FEEDBACK_KEY=${release.feedback.key}\n`,
+    );
+  }
   await stage({
     failureStage: 'build',
     updateUrl: release.updateUrl ?? null,
