@@ -13,6 +13,7 @@
       "en-US"
     ],
     "trustedOrigins": [],
+    "updateServerUrl": "",
     "bundle": {
       "macOS": {
         "icon": "assets/app.icns",

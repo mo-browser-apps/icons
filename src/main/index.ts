@@ -4,6 +4,8 @@ import { exec } from 'node:child_process';
 import { preserveSmallIconAlpha } from './lib/icns-alpha';
 import { IconHistoryStore } from './lib/icon-history';
 import { registerIconPreview } from './lib/icon-preview';
+import { openFeedback, registerFeedbackService } from './lib/feedback';
+import { checkForUpdates } from './lib/updates';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as os from 'node:os';
@@ -172,6 +174,8 @@ const macAppMenu = new MenuWithRole({
         showAboutDialog();
       }
     }),
+    // MōBrowser leaves this item out of builds without an update server.
+    'checkForUpdates',
     'separator',
     'macHideApp',
     'macHideOthers',
@@ -234,6 +238,13 @@ const helpMenu = new MenuWithRole({
   role: 'helpMenu',
   items: [
     new MenuItem({
+      id: 'sendFeedback',
+      label: 'Send Feedback…',
+      action: (_item: MenuItem) => {
+        openFeedback(win);
+      }
+    }),
+    new MenuItem({
       id: 'openGitHub',
       label: 'Open GitHub Repository...',
       action: (_item: MenuItem) => {
@@ -290,6 +301,8 @@ const win = new BrowserWindow({
 win.centerWindow();
 win.show();
 const iconPreview = registerIconPreview(win);
+registerFeedbackService(win);
+void checkForUpdates(win);
 
 win.handle('close', async () => {
   if (!hasUnsavedIcon) {
