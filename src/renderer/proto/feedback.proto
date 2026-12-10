@@ -1,0 +1,46 @@
+syntax = "proto3";
+
+import "google/protobuf/empty.proto";
+
+// A file the user picked to attach to feedback. The main process keeps the
+// path; the renderer only ever sees this id, the file name and its size.
+message FeedbackAttachment {
+  string id = 1;
+  string name = 2;
+  // Bytes. A double, not int64, so it stays a plain number in TypeScript.
+  double size = 3;
+  // MIME type, e.g. "image/png".
+  string type = 4;
+}
+
+message PickFeedbackAttachmentsResponse {
+  bool canceled = 1;
+  repeated FeedbackAttachment files = 2;
+}
+
+message SendFeedbackRequest {
+  // Up to 5,000 characters.
+  string text = 1;
+  // "bug", "feature", "question", "other", or empty.
+  string category = 2;
+  // Only what the user typed in the optional email field; empty when blank.
+  string email = 3;
+  // Ids from PickAttachments.
+  repeated string attachment_ids = 4;
+}
+
+message SendFeedbackResponse {
+  // "sent", "sent-without-files" or "failed".
+  string result = 1;
+}
+
+// The renderer's feedback form hands what the user entered to the
+// main process, which sends it to Drover.
+service FeedbackService {
+  // A native file picker; returns the picked files without reading them.
+  rpc PickAttachments(google.protobuf.Empty)
+      returns (PickFeedbackAttachmentsResponse);
+  rpc Send(SendFeedbackRequest) returns (SendFeedbackResponse);
+  // Requests from the main process to open the form, such as the Help menu item.
+  rpc OnOpen(google.protobuf.Empty) returns (stream google.protobuf.Empty);
+}

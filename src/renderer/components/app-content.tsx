@@ -6,6 +6,7 @@ import { MacOSIcon } from "@/components/macos-icon"
 import { PromptInput, type PrimaryAction } from "@/components/prompt-input"
 import { GenerationSettings } from "@/components/generation-settings"
 import { ErrorModal, generationErrorSuggestsConnectionIssue } from "@/components/error-modal"
+import { FeedbackModal } from "@/components/feedback-modal"
 import { SaveSuccessModal } from "@/components/save-success-modal"
 import { SquircleClipDefs } from "@/components/squircle-clip-defs"
 import { TitleBarStatus } from "@/components/title-bar-status"
@@ -30,6 +31,7 @@ export function AppContent() {
   const [saveSuccess, setSaveSuccess] = useState<{ folderPath: string; icnsPath: string } | null>(
     null
   )
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [baseHistoryId, setBaseHistoryId] = useState("")
   const [removedIds, setRemovedIds] = useState<Set<string>>(new Set())
@@ -51,6 +53,12 @@ export function AppContent() {
   const unarchivedSelection = useRef<number | null>(null)
 
   const pipeline = useIconPipeline()
+
+  // Help ▸ Send Feedback…
+  useEffect(() => {
+    const subscription = ipc.feedback.OnOpen({}).subscribe({ next: () => setFeedbackOpen(true) })
+    return () => subscription.unsubscribe()
+  }, [])
 
   useEffect(() => {
     if (!needsReferenceSupport) { setSupport(null); return }
@@ -229,6 +237,8 @@ export function AppContent() {
           }
         />
       )}
+
+      {feedbackOpen && <FeedbackModal onClose={() => setFeedbackOpen(false)} />}
 
       {saveSuccess && (
         <SaveSuccessModal

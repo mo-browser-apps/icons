@@ -91,6 +91,10 @@ To build the app for production:
 npm run build
 ```
 
+Updates are on only when `app.updateServerUrl` in `mobrowser.conf.json` is set. It stays empty in the
+repository; the Drover release workflow fills it in for every release build. **Help ▸ Send Feedback…**
+sends messages to Drover.
+
 Production Sentry telemetry is included only when `SENTRY_DSN` is set during the build.
 Release builds read it from the `SENTRY_DSN` GitHub Actions secret.
 
