@@ -221,6 +221,9 @@ jobs:
           node .drover/release.mjs verified
       - name: Build Windows
         if: env.RELEASE_TARGET == 'windows' && env.RELEASE_SIGN == 'true'
+        env:
+          # Tells mobrowser build to create an unsigned app.bin.cat, which the next step signs.
+          AZURE_SIGNING_ACCOUNT_NAME: ${{ secrets.WINDOWS_AZURE_SIGNING_ACCOUNT_NAME }}
         run: |
           npm run build
           node .drover/release.mjs signing
@@ -235,7 +238,7 @@ jobs:
           signing-account-name: ${{ secrets.WINDOWS_AZURE_SIGNING_ACCOUNT_NAME }}
           certificate-profile-name: ${{ secrets.WINDOWS_AZURE_SIGNING_PROFILE_NAME }}
           files-folder: ${{ github.workspace }}/build/dist/win-x64/bin
-          files-folder-filter: exe,dll,node
+          files-folder-filter: exe,dll,node,cat
           files-folder-recurse: true
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
@@ -262,7 +265,7 @@ jobs:
         if: env.RELEASE_TARGET == 'windows' && env.RELEASE_SIGN == 'true'
         shell: pwsh
         run: |
-          $files = Get-ChildItem build/dist/win-x64/bin -Recurse -File -Include *.exe, *.dll, *.node
+          $files = Get-ChildItem build/dist/win-x64/bin -Recurse -File -Include *.exe, *.dll, *.node, *.cat
           $files += Get-ChildItem build/dist/win-x64/pack -File -Filter *.exe
           $unsigned = $files | Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne 'Valid' }
           if ($unsigned) { throw "Unsigned files: $($unsigned.FullName -join ', ')" }
