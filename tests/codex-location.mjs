@@ -22,7 +22,7 @@ async function subject(t, { initial = "", persist = true, startError, accountErr
     remove: (name) => values.delete(name),
     persist: () => { writes++; return persist; },
   };
-  const load = mainLoader({ prefs, env: { MOICONS_CODEX_PATH: "/unusable/environment/codex" } });
+  const load = mainLoader({ platform: "darwin", prefs, env: { MOICONS_CODEX_PATH: "/unusable/environment/codex" } });
   const { CodexClient } = load(path.resolve("src/main/lib/codex-client.ts"));
   const calls = [];
   CodexClient.start = async (candidate) => {
@@ -98,7 +98,7 @@ test("accepts Finder paths, file URLs, and home-relative paths without invoking 
   const f = await subject(t);
   assert.equal(await f.validateCodexAppPath(pathToFileURL(f.app).href), f.app);
   // A filesystem stub keeps the home-relative case inside the test.
-  const load = mainLoader({ modules: { "node:fs/promises": {
+  const load = mainLoader({ platform: "darwin", modules: { "node:fs/promises": {
     stat: async () => ({ isDirectory: () => true, isFile: () => true }), access: async () => {},
   } } });
   const location = load(path.resolve("src/main/lib/codex-location.ts"));

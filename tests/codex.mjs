@@ -336,7 +336,7 @@ test("missing installations return an installation state, without starting a log
   assert.equal((await account.getCodexStatus()).state, "not_installed");
   const status = await account.startCodexLogin(() => { throw new Error("must not open browser"); });
   assert.equal(status.state, "error");
-  assert.match(status.error, /Install the ChatGPT desktop app/);
+  assert.match(status.error, process.platform === "darwin" ? /Install the ChatGPT desktop app/ : /Install the Codex CLI/);
 });
 
 test("process crashes and unsupported versions return a readable error without raw server details", async (t) => {

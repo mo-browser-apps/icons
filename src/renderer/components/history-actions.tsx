@@ -1,13 +1,14 @@
 import { ContextMenu } from "@base-ui/react/context-menu"
 import { Copy, Download, FolderOpen, Pencil, Trash2 } from "lucide-react"
 import type { ReactNode } from "react"
-import type { IconHistoryEntry } from "@/gen/app"
+import { exportFormats } from "./save-icon-menu"
+import type { IconFormat, IconHistoryEntry } from "@/gen/app"
 
-export type HistoryAction = "edit" | "save" | "reveal" | "copy" | "remove"
+export type HistoryAction = "edit" | IconFormat | "reveal" | "copy" | "remove"
 const actions = [
   { action: "edit", label: "Continue editing", Icon: Pencil },
-  { action: "save", label: "Save as…", Icon: Download },
-  { action: "reveal", label: "Show in Finder", Icon: FolderOpen },
+  ...exportFormats.map(({ format, label }) => ({ action: format, label: `Save as ${label}…`, Icon: Download })),
+  { action: "reveal", label: "Show in folder", Icon: FolderOpen },
   { action: "copy", label: "Copy prompt", Icon: Copy },
   { action: "remove", label: "Remove from history…", Icon: Trash2 },
 ] as const

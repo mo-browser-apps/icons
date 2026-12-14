@@ -21,6 +21,7 @@ function subject({ running = [], registered = [], files = {}, env = {}, platform
   const array = (values) => ({ count: values.length, objectAtIndex: (i) => values[i] });
   const url = (value) => ({ path: value });
   const load = mainLoader({ env, platform, modules: {
+    "node:path": platform === "win32" ? path.win32 : path.posix,
     "node:os": { homedir: () => home },
     "node:child_process": {
       execFile(file, args, options, callback) {
@@ -177,6 +178,24 @@ test("explicit executable override stays authoritative and bypasses macOS discov
     assert.equal(await f.findCodex(), override === "/custom/codex" ? override : undefined);
     assert.equal(f.calls.length, 0);
   }
+});
+
+test("Windows discovers codex.exe on PATH and respects a manually chosen executable", async () => {
+  const cli = String.raw`C:\Program Files\Codex\codex.exe`;
+  const chosen = String.raw`D:\Tools\Codex.EXE`;
+  const f = subject({ platform: "win32", env: { PATH: String.raw`C:\Other;C:\Program Files\Codex` },
+    files: { [cli]: "file", [chosen]: "file" } });
+  assert.equal(await f.findCodex(), cli);
+  const location = f.load(path.resolve("src/main/lib/codex-location.ts"));
+  const dialog = location.codexLocationDialogOptions();
+  assert.equal(dialog.selectionPolicy, "files");
+  assert.deepEqual([...dialog.filters[0].extensions], ["exe"]);
+  assert.equal(await location.validateCodexAppPath(chosen), chosen);
+  assert.deepEqual([...await f.findCodexCandidates(chosen)], [chosen]);
+  for (const invalid of ["codex.exe", String.raw`D:\Tools\codex.cmd`, String.raw`D:\Missing\codex.exe`]) {
+    await assert.rejects(location.validateCodexAppPath(invalid), /codex\.exe/);
+  }
+  assert.equal(f.calls.length, 0);
 });
 
 test("non-macOS systems use fallback paths without starting osascript", async () => {

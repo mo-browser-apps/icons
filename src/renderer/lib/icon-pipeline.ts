@@ -37,7 +37,7 @@ export interface PipelineProgress {
 export interface IconPipeline {
   status: PipelineStatus
   progress: PipelineProgress
-  /** Up to 3 finished 1024px PNGs, shared by preview and .icns export. */
+  /** Up to 3 finished 1024px PNGs, shared by preview and export. */
   variants: (string | null)[]
   /** Original full-bleed artwork for refinement; never add export styling here. */
   rawVariants: (string | null)[]

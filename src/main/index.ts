@@ -1,14 +1,12 @@
 import './sentry';
 import { app, BrowserWindow, workspace, ipc, Menu, MenuItem, MenuWithRole, Theme } from '@mobrowser/api';
-import { exec } from 'node:child_process';
-import { preserveSmallIconAlpha } from './lib/icns-alpha';
+import { companionIconset, exists, iconPathFor, writeIcon } from './lib/save-icon';
 import { IconHistoryStore } from './lib/icon-history';
 import { registerIconPreview } from './lib/icon-preview';
 import { openFeedback, registerFeedbackService } from './lib/feedback';
 import { checkForUpdates } from './lib/updates';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
-import * as os from 'node:os';
 import {
   GenerateIconRequest,
   GenerateIconResponse,
@@ -23,6 +21,7 @@ import {
   OpenExternalUrlRequest,
   PickReferenceImageRequest,
   PickReferenceImageResponse,
+  IconFormat,
   SaveIconRequest,
   SaveIconResponse,
   SetOpenAIApiKeyRequest,
@@ -40,7 +39,7 @@ import { readGenerationSettings } from './lib/read-generation-settings';
 import { getReferenceSupport } from './lib/reference-support';
 import { setGenerationConnection } from './lib/set-generation-connection';
 import { getCodexStatus, startCodexLogin, cancelCodexLogin, setCodexAppPath } from './lib/codex-account';
-import { getCodexAppPath } from './lib/codex-location';
+import { codexLocationDialogOptions, getCodexAppPath } from './lib/codex-location';
 import { closeCodexSessions } from './lib/codex-client';
 import { saveCodexModel } from './lib/codex-models';
 import {
@@ -49,97 +48,7 @@ import {
   hasApiKeyInPrefs,
 } from './lib/openai-api-key';
 
-// ---------------------------------------------------------------------------
-// Icon resize constants
-// ---------------------------------------------------------------------------
-
-// The 10 required macOS icon sizes: [filename, pixel dimension].
-const ICON_SIZES: [string, number][] = [
-  ['icon_16x16.png',      16],
-  ['icon_16x16@2x.png',   32],
-  ['icon_32x32.png',      32],
-  ['icon_32x32@2x.png',   64],
-  ['icon_128x128.png',   128],
-  ['icon_128x128@2x.png', 256],
-  ['icon_256x256.png',   256],
-  ['icon_256x256@2x.png', 512],
-  ['icon_512x512.png',   512],
-  ['icon_512x512@2x.png', 1024],
-];
-
 const GITHUB_REPOSITORY_URL = 'https://github.com/mo-browser-apps/icons';
-
-function run(cmd: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    exec(cmd, (err) => (err ? reject(err) : resolve()));
-  });
-}
-
-/** Normalize save dialog output to .icns path and companion .iconset directory. */
-function resolveSaveTargets(pickedPath: string): {
-  parentDir: string;
-  icnsPath: string;
-  iconsetDir: string;
-  baseName: string;
-} {
-  const resolved = path.resolve(pickedPath);
-  const parentDir = path.dirname(resolved);
-  let base = path.basename(resolved);
-  const ext = path.extname(base);
-  if (ext.toLowerCase() === '.icns') {
-    base = path.basename(base, ext);
-  }
-  if (!base || base === '.' || base === '..') {
-    base = 'App';
-  }
-  const icnsPath = path.join(parentDir, `${base}.icns`);
-  const iconsetDir = path.join(parentDir, `${base}.iconset`);
-  return { parentDir, icnsPath, iconsetDir, baseName: base };
-}
-
-async function icnsOutputsExist(icnsPath: string, iconsetDir: string): Promise<boolean> {
-  try {
-    await fs.access(icnsPath);
-    return true;
-  } catch {
-    /* not found. */
-  }
-  try {
-    const st = await fs.stat(iconsetDir);
-    return st.isDirectory();
-  } catch {
-    return false;
-  }
-}
-
-async function removeIcnsOutputs(icnsPath: string, iconsetDir: string): Promise<void> {
-  await fs.rm(iconsetDir, { recursive: true, force: true });
-  await fs.unlink(icnsPath).catch(() => {});
-}
-
-/** Resize the finished preview PNG, preserving its transparent margins and shadow. */
-async function buildIcnsAt(imageData: Buffer, iconsetDir: string, icnsPath: string): Promise<void> {
-  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'moicons-'));
-  const srcPng = path.join(tmp, 'icon_1024.png');
-  await fs.writeFile(srcPng, Buffer.from(imageData));
-  try {
-    await fs.mkdir(iconsetDir, { recursive: true });
-    for (const [name, size] of ICON_SIZES) {
-      await run(
-        `sips -z ${size} ${size} "${srcPng}" --out "${path.join(iconsetDir, name)}"`,
-      );
-    }
-    await run(`iconutil -c icns "${iconsetDir}" --output "${icnsPath}"`);
-    const [icns, png16, png32] = await Promise.all([
-      fs.readFile(icnsPath),
-      fs.readFile(path.join(iconsetDir, 'icon_16x16.png')),
-      fs.readFile(path.join(iconsetDir, 'icon_32x32.png')),
-    ]);
-    await fs.writeFile(icnsPath, preserveSmallIconAlpha(icns, png16, png32));
-  } finally {
-    await fs.rm(tmp, { recursive: true, force: true });
-  }
-}
 
 async function showAboutDialog() {
   const result = await app.showMessageDialog({
@@ -373,37 +282,34 @@ ipc.registerService(AppServiceDescriptor, {
   },
 
   async SaveIcon(request: SaveIconRequest): Promise<SaveIconResponse> {
+    if (request.format !== IconFormat.ICNS && request.format !== IconFormat.ICO) throw new Error('Unknown icon format.');
+    const format = request.format === IconFormat.ICO ? 'ico' : 'icns';
+    const formatName = format === 'ico' ? 'Windows icon' : 'macOS icon';
+    const canceled = { savedPath: '', iconPath: '', canceled: true, historyWarning: '' };
     const stored = request.historyId ? await iconHistory().get(request.historyId) : null;
     const imageData = stored ? Buffer.from(stored.preparedPng.split(',')[1], 'base64') : request.imageData;
-    const savedResult = async (savedPath: string, icnsPath: string): Promise<SaveIconResponse> => {
-      let historyWarning = '';
-      if (request.historyId) {
-        try { await iconHistory().setExportPath(request.historyId, icnsPath); }
-        catch { historyWarning = 'Your icon was exported, but its location could not be remembered in History.'; }
-      }
-      return { savedPath, icnsPath, canceled: false, historyWarning };
-    };
-    let saveDialogDefault = path.join(app.getPath('userHome'), 'Desktop', 'app.icns');
-    if (stored?.entry.exportPath) saveDialogDefault = stored.entry.exportPath;
-
+    let saveDialogDefault = iconPathFor(
+      stored?.entry.exportPath || path.join(app.getPath('userHome'), 'Desktop', 'app'), format,
+    );
     for (;;) {
       const pick = await app.showSaveDialog({
         parentWindow: win,
-        title: 'Save icon',
+        title: `Save ${formatName}`,
         buttonLabelSave: 'Save',
         defaultPath: saveDialogDefault,
-        filters: [{ name: 'macOS icon', extensions: ['icns'] }],
+        filters: [{ name: formatName, extensions: [format] }],
         features: { canCreateDirectories: true },
       });
 
-      if (pick.canceled || !pick.path) {
-        return { savedPath: '', canceled: true, icnsPath: '', historyWarning: '' };
+      if (pick.canceled || !pick.path) return canceled;
+      const iconPath = iconPathFor(pick.path, format);
+      const iconset = companionIconset(iconPath);
+      const existing = [];
+      for (const target of iconset ? [iconPath, iconset] : [iconPath]) {
+        if (await exists(target)) existing.push(target);
       }
-
-      const { parentDir, icnsPath, iconsetDir } = resolveSaveTargets(pick.path);
-
-      if (await icnsOutputsExist(icnsPath, iconsetDir)) {
-        const names = `${path.basename(icnsPath)}\n${path.basename(iconsetDir)}`;
+      if (existing.length) {
+        const names = existing.map(target => path.basename(target)).join('\n');
         const confirm = await app.showMessageDialog({
           parentWindow: win,
           type: 'warning',
@@ -418,20 +324,20 @@ ipc.registerService(AppServiceDescriptor, {
           ],
         });
 
-        if (confirm.button.type === 'primary') {
-          await removeIcnsOutputs(icnsPath, iconsetDir);
-          await buildIcnsAt(imageData, iconsetDir, icnsPath);
-          return savedResult(parentDir, icnsPath);
-        }
         if (confirm.button.type === 'regular') {
-          saveDialogDefault = icnsPath;
+          saveDialogDefault = iconPath;
           continue;
         }
-        return { savedPath: '', canceled: true, icnsPath: '', historyWarning: '' };
+        if (confirm.button.type !== 'primary') return canceled;
       }
 
-      await buildIcnsAt(imageData, iconsetDir, icnsPath);
-      return savedResult(parentDir, icnsPath);
+      await writeIcon(imageData, iconPath, existing);
+      let historyWarning = '';
+      if (request.historyId) {
+        try { await iconHistory().setExportPath(request.historyId, iconPath); }
+        catch { historyWarning = 'Your icon was exported, but its location could not be remembered in History.'; }
+      }
+      return { savedPath: path.dirname(iconPath), iconPath, canceled: false, historyWarning };
     }
   },
 
@@ -535,16 +441,7 @@ ipc.registerService(AppServiceDescriptor, {
   async GetCodexStatus() { return getCodexStatus(); },
   async GetCodexAppPath() { return { appPath: getCodexAppPath(), error: '' }; },
   async PickCodexApp() {
-    const pick = await app.showOpenDialog({
-      parentWindow: win,
-      title: 'Choose ChatGPT',
-      message: 'Select the ChatGPT app on your Mac.',
-      buttonLabelOpen: 'Use this app',
-      defaultPath: getCodexAppPath() || '/Applications',
-      selectionPolicy: 'files',
-      filters: [{ name: 'Applications', extensions: ['app'] }],
-      features: { canCreateDirectories: false, treatPackageAsDirectories: false },
-    });
+    const pick = await app.showOpenDialog({ ...codexLocationDialogOptions(), parentWindow: win });
     return { appPath: pick.paths[0] || '', canceled: pick.canceled || pick.paths.length === 0 };
   },
   async SetCodexAppPath(request) {

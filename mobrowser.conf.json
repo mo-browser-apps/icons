@@ -8,7 +8,7 @@
     },
     "author": "",
     "copyright": "© 2026 TeamDev. All rights reserved.",
-    "description": "Generate beautiful macOS app icons in the *.icns format using AI.",
+    "description": "Generate app icons with AI and export them for macOS or Windows.",
     "locales": [
       "en-US"
     ],

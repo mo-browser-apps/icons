@@ -16,19 +16,25 @@ message SetUnsavedIconStateRequest {
   bool unsaved = 1;
 }
 
+enum IconFormat {
+  ICNS = 0;
+  ICO = 1;
+}
+
 message SaveIconRequest {
   // Finished 1024×1024 PNG shown in preview: macOS 15 contour, transparent
   // margins and outer shadow included. Never send the raw model artwork.
   bytes image_data = 1;
   // When reopening history, export the stored preview and remember its location.
   string history_id = 2;
+  IconFormat format = 3;
 }
 
 message SaveIconResponse {
   string saved_path = 1;
   bool canceled = 2;
-  // Full path to the saved .icns file when the save succeeded.
-  string icns_path = 3;
+  // Full path to the saved icon file when the save succeeded.
+  string icon_path = 3;
   string history_warning = 4;
 }
 
@@ -108,7 +114,7 @@ message CodexStatus {
 }
 
 message SetCodexAppPathRequest {
-  // Empty restores automatic discovery. Otherwise, the absolute .app bundle path.
+  // Empty restores automatic discovery. Otherwise, the absolute path to the macOS app bundle or Codex executable.
   string app_path = 1;
 }
 

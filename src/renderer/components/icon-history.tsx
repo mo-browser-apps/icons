@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react"
-import { ArrowLeft, Download, FolderOpen, History, X } from "lucide-react"
+import { ArrowLeft, FolderOpen, History, X } from "lucide-react"
 import { ipc } from "@/gen/ipc"
-import type { GetIconHistoryResponse, IconHistoryEntry } from "@/gen/app"
+import { IconFormat, type GetIconHistoryResponse, type IconHistoryEntry } from "@/gen/app"
 import { HistoryActions, type HistoryAction } from "./history-actions"
+import { SaveIconMenu } from "./save-icon-menu"
 import { IconPreviewButton } from "./icon-preview-button"
 import "./icon-history.css"
 
@@ -22,7 +23,7 @@ function RemoveDialog({ entry, onCancel, onRemove, busy }: {
   return <dialog ref={dialog} className="history-remove" aria-labelledby="remove-history-title"
     onCancel={event => { event.preventDefault(); if (!busy) onCancel() }}>
     <h2 id="remove-history-title">Remove this icon from history?</h2>
-    <p>Variant {entry.variantIndex + 1} will be removed from this Mac’s history. Exported files will stay where you saved them.</p>
+    <p>Variant {entry.variantIndex + 1} will be removed from local history. Exported files will stay where you saved them.</p>
     <div className="history-remove-actions">
       <button className="history-button" onClick={onCancel} disabled={busy} autoFocus>Cancel</button>
       <button className="history-button history-destructive" onClick={onRemove} disabled={busy}>{busy ? "Removing…" : "Remove icon"}</button>
@@ -32,7 +33,7 @@ function RemoveDialog({ entry, onCancel, onRemove, busy }: {
 
 export function IconHistory({ onClose, onContinue, onSave, onRemoved, revision }: {
   onClose: () => void; onContinue: (icon: GetIconHistoryResponse) => void
-  onSave: (id: string) => Promise<void>; onRemoved: (id: string) => void; revision: number
+  onSave: (id: string, format: IconFormat) => Promise<string | undefined>; onRemoved: (id: string) => void; revision: number
 }) {
   const [entries, setEntries] = useState<IconHistoryEntry[]>([])
   const [hasMore, setHasMore] = useState(false)
@@ -88,10 +89,13 @@ export function IconHistory({ onClose, onContinue, onSave, onRemoved, revision }
     setBusy(true); setError(""); setNotice("")
     try {
       if (action === "edit") onContinue(await ipc.app.GetIconHistory({ id: entry.id }))
-      if (action === "save") {
-        await onSave(entry.id)
-        if (detail?.entry?.id === entry.id) setDetail(await ipc.app.GetIconHistory({ id: entry.id }))
-        await load()
+      if (action === IconFormat.ICNS || action === IconFormat.ICO) {
+        const exportPath = await onSave(entry.id, action)
+        if (exportPath) {
+          const updated = { ...entry, exportPath }
+          setEntries(previous => previous.map(item => item.id === entry.id ? updated : item))
+          setDetail(previous => previous?.entry?.id === entry.id ? { ...previous, entry: updated } : previous)
+        }
       }
       if (action === "reveal") await ipc.app.RevealIconHistoryExport({ id: entry.id })
       if (action === "copy") { await navigator.clipboard.writeText(entry.prompt); setNotice("Prompt copied") }
@@ -119,7 +123,7 @@ export function IconHistory({ onClose, onContinue, onSave, onRemoved, revision }
   return <section className="history-panel" aria-label="Icon history">
     <header className="history-heading">
       {active ? <button className="history-back" onClick={() => { setDetail(null); setError(""); setNotice("") }}><ArrowLeft size={16} />All history</button>
-        : <div><h1>History</h1><p>Generated icons, kept on this Mac.</p></div>}
+        : <div><h1>History</h1><p>Generated icons, kept on this device.</p></div>}
       <button ref={closeButton} className="history-close" onClick={onClose} aria-label="Close history" disabled={busy}><X size={17} /></button>
     </header>
     <div className="history-scroll">
@@ -140,8 +144,8 @@ export function IconHistory({ onClose, onContinue, onSave, onRemoved, revision }
         <p className="history-label">{active.parentId ? "Refinement prompt" : "Original prompt"}</p><p className="history-prompt">{active.prompt}</p>
         <p className="history-meta">{new Date(active.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}{active.exportPath ? ` · Exported as ${active.exportPath.split(/[\\/]/).pop()}` : " · Not exported"}</p>
         <div className="history-detail-buttons">
-          {active.exportPath ? <button className="history-button" disabled={busy} onClick={() => void action("reveal", active)}><FolderOpen size={14} />Show in Finder</button>
-            : <button className="history-button" disabled={busy} onClick={() => void action("save", active)}><Download size={14} />Save as…</button>}
+          <SaveIconMenu className="history-button" label="Save as…" disabled={busy} onSave={format => void action(format, active)} />
+          {active.exportPath && <button className="history-button" disabled={busy} onClick={() => void action("reveal", active)}><FolderOpen size={14} />Show in folder</button>}
           <button className="history-button history-primary" disabled={busy} onClick={() => void action("edit", active)}>Continue editing</button>
         </div>
       </div> : !detail && <div className="history-list">
