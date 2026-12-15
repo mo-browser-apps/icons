@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       targets:
-        description: JSON array of installer targets (macos, macos-x64, windows); replaces platforms
+        description: JSON array of installer targets (macos, macos-x64, windows, linux); replaces platforms
         required: false
         default: ''
         type: string
@@ -68,7 +68,7 @@ jobs:
       fail-fast: false
       matrix:
         target: ${{ fromJSON(inputs.targets || inputs.platforms) }}
-    runs-on: ${{ matrix.target == 'windows' && 'windows-2022' || 'macos-15' }}
+    runs-on: ${{ matrix.target == 'linux' && 'ubuntu-24.04' || matrix.target == 'windows' && 'windows-2022' || 'macos-15' }}
     timeout-minutes: 60
     permissions:
       contents: read
@@ -141,7 +141,7 @@ jobs:
       matrix:
         target: ${{ fromJSON(inputs.targets || inputs.platforms) }}
     # Apple Silicon runners cross-build the Intel Mac installer.
-    runs-on: ${{ matrix.target == 'windows' && 'windows-2022' || 'macos-15' }}
+    runs-on: ${{ matrix.target == 'linux' && 'ubuntu-24.04' || matrix.target == 'windows' && 'windows-2022' || 'macos-15' }}
     timeout-minutes: 60
     permissions:
       contents: read
@@ -154,7 +154,7 @@ jobs:
       # Read only by release.mjs from before `targets`; `macos-x64` makes it stop before any callback.
       RELEASE_PLATFORM: ${{ matrix.target }}
       RELEASE_BUILD_FLAGS: ${{ matrix.target == 'macos-x64' && '--x64' || '' }}
-      RELEASE_SIGN: ${{ fromJSON(inputs.signing)[matrix.target == 'windows' && 'windows' || 'macos'] }}
+      RELEASE_SIGN: ${{ fromJSON(inputs.signing)[matrix.target == 'macos-x64' && 'macos' || matrix.target] }}
       RELEASE_DESTINATION: ${{ inputs.destination }}
       RELEASE_SOURCE_COMMIT: ${{ inputs.source_commit }}
       RELEASE_VERSION: ${{ inputs.version }}
@@ -180,11 +180,14 @@ jobs:
         run: |
           npm ci
           node .drover/release.mjs prepare
-      - name: Build unsigned installer
+      - name: Build unsigned application
         if: env.RELEASE_SIGN != 'true'
-        run: |
-          npm run build -- $RELEASE_BUILD_FLAGS
-          npm run pack -- $RELEASE_BUILD_FLAGS
+        run: npm run build -- $RELEASE_BUILD_FLAGS
+      - name: Package unsigned installer
+        if: env.RELEASE_SIGN != 'true'
+        env:
+          CI_MOBROWSER_AUTOUPDATE_SIGNING_KEY: ${{ matrix.target == 'linux' && secrets.CI_MOBROWSER_AUTOUPDATE_SIGNING_KEY || '' }}
+        run: npm run pack -- $RELEASE_BUILD_FLAGS
       - name: Build, sign, notarize and verify macOS
         if: startsWith(env.RELEASE_TARGET, 'macos') && env.RELEASE_SIGN == 'true'
         env:
