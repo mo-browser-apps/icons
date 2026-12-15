@@ -24,11 +24,11 @@ if (origin.protocol !== 'https:') throw new Error('HTTPS release service require
 const base = `${origin.origin}/v1/orgs/${encodeURIComponent(env.DROVER_ORGANIZATION_ID)}/apps/${encodeURIComponent(env.DROVER_APP_ID)}/releases`;
 const version = env.RELEASE_VERSION;
 const target = env.RELEASE_TARGET;
-const platform = target === 'windows' ? 'windows' : 'macos';
+const platform = target === 'macos-x64' ? 'macos' : target;
 const architecture = target === 'macos' ? 'arm64' : 'x64';
 const channel = env.RELEASE_CHANNEL || 'production';
 if (
-  !['macos', 'macos-x64', 'windows'].includes(target) ||
+  !['macos', 'macos-x64', 'windows', 'linux'].includes(target) ||
   !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[a-z][a-z0-9-]*\.[1-9]\d*)?$/.test(version ?? '') ||
   !/^[a-z][a-z0-9-]{0,19}$/.test(channel)
 )
@@ -79,6 +79,7 @@ const targetName = {
   macos: 'macOS (Apple silicon)',
   'macos-x64': 'macOS (Intel)',
   windows: 'Windows',
+  linux: 'Linux (x64)',
 }[target];
 /** Adds a line to the run's summary page, linking to the app in Drover once register knows it. */
 async function summary(text) {
@@ -102,7 +103,8 @@ const VERSION = /^(\d+)\.(\d+)\.(\d+)(?:-([a-z][a-z0-9-]*)\.(\d+))?$/;
 const updateChannel = VERSION.exec(version)[4] ?? '';
 if (updateChannel && updateChannel !== channel) throw new Error('Invalid release target');
 // Velopack channel MoBrowser packs per target; Apple Silicon keeps the bare `osx`.
-const feedName = `releases.${platform === 'windows' ? 'win' : architecture === 'x64' ? 'osx-x64' : 'osx'}${updateChannel ? `-${updateChannel}` : ''}.json`;
+const feedTarget = { macos: 'osx', 'macos-x64': 'osx-x64', windows: 'win', linux: 'linux' }[target];
+const feedName = `releases.${feedTarget}${updateChannel ? `-${updateChannel}` : ''}.json`;
 /** SemVer order of two VERSION matches: `1.0.1` follows its channel builds. */
 const compareVersions = (left, right) => {
   const [a, b] = [left, right].map((value) => VERSION.exec(value));
@@ -151,6 +153,8 @@ async function downloadPreviousPackage(updateUrl) {
     throw new Error(
       `A newer version than ${version} is already published; release a higher version.`,
     );
+  // The SDK only builds full packages for Linux.
+  if (platform === 'linux') return;
   const previous = published
     .filter((asset) => asset.Type === 'Full' && compareVersions(asset.Version, version) < 0)
     .sort((a, b) => compareVersions(b.Version, a.Version))[0];
@@ -461,6 +465,7 @@ if (command === 'register') {
         console.log('Release notes need MōBrowser 2.21.0 or later; updates will not include them.');
       await writeFile('package.json', JSON.stringify(pkg, null, 2));
       await mkdir(releasesDir, { recursive: true });
+      if (platform === 'linux') await stage({ expectLinuxFeed: true });
       await downloadPreviousPackage(updateUrl);
     } else console.log('Custom pack script; update files will not be published.');
   }
@@ -471,8 +476,9 @@ if (command === 'register') {
 } else if (command === 'verified') {
   await call('progress', { state: 'signing', signingVerified: true });
 } else if (command === 'upload') {
-  const directory = `build/dist/${platform === 'macos' ? 'mac' : 'win'}-${architecture}/pack`;
-  const extension = platform === 'macos' ? 'dmg' : 'exe';
+  const sdkPlatform = { macos: 'mac', windows: 'win', linux: 'linux' }[platform];
+  const directory = `build/dist/${sdkPlatform}-${architecture}/pack`;
+  const extension = { macos: 'dmg', windows: 'exe', linux: 'AppImage' }[platform];
   const files = (await readdir(directory)).filter(
     (name) => name.endsWith(`.${extension}`) && !name.startsWith('rw.'),
   );
@@ -491,8 +497,11 @@ if (command === 'register') {
     architecture,
   };
   const feedFile = `${releasesDir}/${feedName}`;
+  const { updateUrl, expectLinuxFeed } = await readStage();
   const feed =
-    (await readStage()).updateUrl && existsSync(feedFile) ? await readFile(feedFile, 'utf8') : null;
+    updateUrl && (expectLinuxFeed || existsSync(feedFile))
+      ? await readFile(feedFile, 'utf8')
+      : null;
   const updates = feed
     ? await Promise.all(
         JSON.parse(feed)
