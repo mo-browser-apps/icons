@@ -217,6 +217,22 @@ export function AppContent() {
   const showStatus =
     (pipeline.status === "downloading" || pipeline.status === "saving") && pipeline.progress.label !== ""
 
+  const isWindows = navigator.platform === "Win32"
+  const saveMenu = (
+    <SaveIconMenu
+      label={savingExport ? "Saving…" : "Save"}
+      disabled={!canSave || historyOpen || savingExport}
+      onSave={handleSave}
+      align={isWindows ? "start" : "end"}
+      className={cn(
+        "flex items-center gap-2 px-4 h-8 rounded-lg text-sm font-medium transition-all duration-200 non-draggable",
+        canSave
+          ? "bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.97] shadow-md"
+          : "bg-secondary/30 text-muted-foreground/40 cursor-not-allowed"
+      )}
+    />
+  )
+
   return (
     <div className="dark flex flex-col h-screen bg-background text-foreground overflow-hidden">
       <SquircleClipDefs />
@@ -247,36 +263,25 @@ export function AppContent() {
         />
       )}
 
-      {/* macOS traffic-light spacer (also serves as the drag region). */}
-      <div className="draggable" />
-
-      {/* Compact title-bar status: progress line + label. */}
-      {showStatus && (
-        <TitleBarStatus
-          label={pipeline.progress.label}
-          fraction={pipeline.progress.fraction}
-          isError={pipeline.status === "error"}
-        />
-      )}
-
-      <div className="absolute top-3 right-3 z-40 flex items-center gap-2">
-        <button type="button" aria-pressed={historyOpen} disabled={iconState === "generating" || !!pipeline.historyError || savingExport}
-          onClick={() => setHistoryOpen(value => !value)}
-          className={cn("flex items-center gap-2 px-3 h-8 rounded-lg text-xs font-medium non-draggable disabled:opacity-40", historyOpen ? "bg-secondary text-foreground" : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground")}>
-          <History className="w-3.5 h-3.5" />History
-        </button>
-        <SaveIconMenu
-          label={savingExport ? "Saving…" : "Save"}
-          disabled={!canSave || historyOpen || savingExport}
-          onSave={handleSave}
-          className={cn(
-            "flex items-center gap-2 px-4 h-8 rounded-lg text-sm font-medium transition-all duration-200 non-draggable",
-            canSave
-              ? "bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.97] shadow-md"
-              : "bg-secondary/30 text-muted-foreground/40 cursor-not-allowed"
-          )}
-        />
-      </div>
+      {/* Reserve the native window buttons' side and keep Save at the opposite edge. */}
+      <header className={cn("draggable z-40 flex items-center gap-2", isWindows ? "pl-3 pr-24" : "flex-row-reverse pl-24 pr-3")}>
+        <div className="flex shrink-0 items-center gap-2">
+          {isWindows && saveMenu}
+          <button type="button" aria-pressed={historyOpen} disabled={iconState === "generating" || !!pipeline.historyError || savingExport}
+            onClick={() => setHistoryOpen(value => !value)}
+            className={cn("flex items-center gap-2 px-3 h-8 rounded-lg text-xs font-medium non-draggable disabled:opacity-40", historyOpen ? "bg-secondary text-foreground" : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground")}>
+            <History className="w-3.5 h-3.5" />History
+          </button>
+          {!isWindows && saveMenu}
+        </div>
+        {showStatus && (
+          <TitleBarStatus
+            label={pipeline.progress.label}
+            fraction={pipeline.progress.fraction}
+            isError={pipeline.status === "error"}
+          />
+        )}
+      </header>
 
       {pipeline.historyError && <div className="absolute top-14 left-4 right-4 z-40 rounded-lg bg-amber-950 text-amber-100 px-3 py-2 text-xs" role="alert">
         {pipeline.historyError} <button className="underline ml-1" onClick={() => void pipeline.retryHistory()} disabled={pipeline.retryingHistory}>{pipeline.retryingHistory ? "Saving…" : "Try again"}</button>

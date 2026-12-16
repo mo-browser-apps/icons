@@ -38,6 +38,7 @@ const setup = () => evaluate(async svg => {
 const generate = prompt => {
   agent("fill", "--selector", "textarea", "--value", prompt);
   // Refine mode submits; a completed unselected generation refreshes.
+  wait('[aria-label="Submit"]:not([disabled]), [aria-label="Refresh"]:not([disabled])');
   click('[aria-label="Submit"], [aria-label="Refresh"]');
   wait('[aria-label="Variant 3"]:not([disabled])');
 };
@@ -47,6 +48,25 @@ const list = () => evaluate(async () => (await window.__historyTest.ipc.app.List
 try {
   // Reload from the app's own origin, then use its actual IPC client instance.
   evaluate(() => { location.reload(); return true; }); wait("textarea");
+  const layout = evaluate(() => {
+    const actions = [...document.querySelectorAll("header.draggable button")];
+    return {
+      middle: innerWidth / 2,
+      dragRegion: getComputedStyle(document.elementFromPoint(innerWidth / 2, 24)).getPropertyValue("-webkit-app-region"),
+      buttons: actions.map(button => {
+        const { left, right } = button.getBoundingClientRect();
+        return { label: button.textContent, left, right, region: getComputedStyle(button).getPropertyValue("-webkit-app-region") };
+      }),
+    };
+  });
+  const windows = process.platform === "win32";
+  assert.deepEqual(layout.buttons.map(b => b.label), windows ? ["Save", "History"] : ["History", "Save"]);
+  const [left, right] = layout.buttons;
+  assert.ok(left.right <= right.left, "visual order matches keyboard order");
+  assert.ok(windows ? right.right < layout.middle : left.left > layout.middle, "leave the native window controls clear");
+  assert.equal(layout.dragRegion, "drag", "the middle of the title bar remains draggable");
+  assert.ok(layout.buttons.every(b => b.region === "no-drag"), "title bar buttons remain clickable");
+  console.log("PASS: title bar actions follow platform order and clear native window controls");
   setup();
   generate("A soft botanical icon with a pink flower and deep green leaves");
   const first = list().filter(entry => !baseline.includes(entry.id));
