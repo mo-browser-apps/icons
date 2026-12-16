@@ -187,7 +187,7 @@ export class IconHistoryStore {
         await this.writeManifest(manifest);
         await Promise.all(["raw", "prepared", "thumb"].map(suffix => fs.rm(path.join(directory, `${variantIndex}-${suffix}.png`), { force: true })));
       }
-      // Exported .icns/.iconset files belong to the user and are never deleted.
+      // Exported icons and companion iconsets belong to the user and are never deleted.
     });
   }
 }

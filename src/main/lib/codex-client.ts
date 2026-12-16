@@ -32,7 +32,11 @@ export class CodexCompatibilityError extends Error {
 }
 
 export class CodexNotInstalledError extends Error {
-  constructor() { super("Install the ChatGPT desktop app on this Mac, or set its app location, then check again."); }
+  constructor() {
+    super(process.platform === "darwin"
+      ? "Install the ChatGPT desktop app on this Mac, or set its app location, then check again."
+      : "Install the Codex CLI or browse to its executable, then check again.");
+  }
 }
 
 /** A private stdio session. No shell, copied credentials, or global config writes. */
@@ -48,7 +52,7 @@ export class CodexClient {
   private constructor(readonly cwd: string, executable: string) {
     const env = { ...process.env };
     // npm CLI launchers use /usr/bin/env node, including when launched from Finder.
-    env.PATH = [...new Set([path.dirname(executable), ...(env.PATH || "").split(path.delimiter),
+    env.PATH = [...new Set([path.dirname(executable), ...(process.env.PATH || "").split(path.delimiter),
       ...fallbackBinPaths].filter(Boolean))].join(path.delimiter);
     delete env.OPENAI_API_KEY;
     delete env.CODEX_API_KEY;

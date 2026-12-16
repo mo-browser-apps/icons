@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Download, History } from "lucide-react"
+import { History } from "lucide-react"
 import { IconHistory } from "@/components/icon-history"
-import type { GetIconHistoryResponse, ReferenceSupportResponse } from "@/gen/app"
+import type { GetIconHistoryResponse, IconFormat, ReferenceSupportResponse } from "@/gen/app"
 import { MacOSIcon } from "@/components/macos-icon"
 import { PromptInput, type PrimaryAction } from "@/components/prompt-input"
 import { GenerationSettings } from "@/components/generation-settings"
 import { ErrorModal, generationErrorSuggestsConnectionIssue } from "@/components/error-modal"
 import { FeedbackModal } from "@/components/feedback-modal"
+import { SaveIconMenu } from "@/components/save-icon-menu"
 import { SaveSuccessModal } from "@/components/save-success-modal"
 import { SquircleClipDefs } from "@/components/squircle-clip-defs"
 import { TitleBarStatus } from "@/components/title-bar-status"
@@ -28,14 +29,13 @@ export function AppContent() {
   const [rawBaseIconSrc, setRawBaseIconSrc] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [errorTitle, setErrorTitle] = useState("Generation failed")
-  const [saveSuccess, setSaveSuccess] = useState<{ folderPath: string; icnsPath: string } | null>(
+  const [saveSuccess, setSaveSuccess] = useState<{ folderPath: string; iconPath: string } | null>(
     null
   )
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [baseHistoryId, setBaseHistoryId] = useState("")
   const [removedIds, setRemovedIds] = useState<Set<string>>(new Set())
-  const [historyRevision, setHistoryRevision] = useState(0)
   const [savingExport, setSavingExport] = useState(false)
   const [connectionReady, setConnectionReady] = useState<boolean | null>(null)
   const [connectionRequest, setConnectionRequest] = useState(0)
@@ -141,24 +141,23 @@ export function AppContent() {
     setHistoryOpen(false)
   }
 
-  const saveIcon = async (historyId: string, preparedSrc?: string | null) => {
+  const saveIcon = async (format: IconFormat, historyId: string, preparedSrc?: string | null) => {
     if (savingExport) return
     setSavingExport(true)
     try {
       const imageData = historyId ? new Uint8Array() : new Uint8Array(await (await fetch(preparedSrc!)).arrayBuffer())
-      const saved = await ipc.app.SaveIcon({ imageData, historyId })
-      if (!saved.canceled && saved.icnsPath) {
-        setSaveSuccess({ folderPath: saved.savedPath, icnsPath: saved.icnsPath })
-        setHistoryRevision(value => value + 1)
+      const saved = await ipc.app.SaveIcon({ imageData, historyId, format })
+      if (!saved.canceled && saved.iconPath) {
+        setSaveSuccess({ folderPath: saved.savedPath, iconPath: saved.iconPath })
         if (saved.historyWarning) {
           setErrorTitle("History location wasn’t updated")
           setErrorMessage(saved.historyWarning)
-        }
+        } else return saved.iconPath
       }
     } finally { setSavingExport(false) }
   }
 
-  const handleSave = async () => {
+  const handleSave = async (format: IconFormat) => {
     // Export exactly the prepared PNG shown in the preview, including alpha,
     // inset and shadow. No reliance on an OS-provided mask in Finder or DMG.
     const preparedSrc =
@@ -171,7 +170,7 @@ export function AppContent() {
 
     try {
       const id = iconState === "refine" ? baseHistoryId : pipeline.historyIds[selectedVariant!]
-      await saveIcon(id && !removedIds.has(id) ? id : "", preparedSrc)
+      await saveIcon(format, id && !removedIds.has(id) ? id : "", preparedSrc)
     } catch (error) {
       setErrorTitle("Icon couldn’t be saved")
       setErrorMessage(error instanceof Error ? error.message : "Try saving the icon again.")
@@ -218,6 +217,22 @@ export function AppContent() {
   const showStatus =
     (pipeline.status === "downloading" || pipeline.status === "saving") && pipeline.progress.label !== ""
 
+  const isWindows = navigator.platform === "Win32"
+  const saveMenu = (
+    <SaveIconMenu
+      label={savingExport ? "Saving…" : "Save"}
+      disabled={!canSave || historyOpen || savingExport}
+      onSave={handleSave}
+      align={isWindows ? "start" : "end"}
+      className={cn(
+        "flex items-center gap-2 px-4 h-8 rounded-lg text-sm font-medium transition-all duration-200 non-draggable",
+        canSave
+          ? "bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.97] shadow-md"
+          : "bg-secondary/30 text-muted-foreground/40 cursor-not-allowed"
+      )}
+    />
+  )
+
   return (
     <div className="dark flex flex-col h-screen bg-background text-foreground overflow-hidden">
       <SquircleClipDefs />
@@ -243,51 +258,38 @@ export function AppContent() {
       {saveSuccess && (
         <SaveSuccessModal
           folderPath={saveSuccess.folderPath}
-          icnsPath={saveSuccess.icnsPath}
+          iconPath={saveSuccess.iconPath}
           onClose={() => setSaveSuccess(null)}
         />
       )}
 
-      {/* macOS traffic-light spacer (also serves as the drag region). */}
-      <div className="draggable" />
-
-      {/* Compact title-bar status: progress line + label. */}
-      {showStatus && (
-        <TitleBarStatus
-          label={pipeline.progress.label}
-          fraction={pipeline.progress.fraction}
-          isError={pipeline.status === "error"}
-        />
-      )}
-
-      <div className="absolute top-3 right-3 z-40 flex items-center gap-2">
-        <button type="button" aria-pressed={historyOpen} disabled={iconState === "generating" || !!pipeline.historyError || savingExport}
-          onClick={() => setHistoryOpen(value => !value)}
-          className={cn("flex items-center gap-2 px-3 h-8 rounded-lg text-xs font-medium non-draggable disabled:opacity-40", historyOpen ? "bg-secondary text-foreground" : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground")}>
-          <History className="w-3.5 h-3.5" />History
-        </button>
-        <button
-          disabled={!canSave || historyOpen || savingExport}
-          onClick={handleSave}
-          className={cn(
-            "flex items-center gap-2 px-4 h-8 rounded-lg text-sm font-medium transition-all duration-200 non-draggable",
-            canSave
-              ? "bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.97] shadow-md"
-              : "bg-secondary/30 text-muted-foreground/40 cursor-not-allowed"
-          )}
-        >
-          <Download className="w-3.5 h-3.5" />
-          {savingExport ? "Saving…" : "Save"}
-        </button>
-      </div>
+      {/* Reserve the native window buttons' side and keep Save at the opposite edge. */}
+      <header className={cn("draggable z-40 flex items-center gap-2", isWindows ? "pl-3 pr-24" : "flex-row-reverse pl-24 pr-3")}>
+        <div className="flex shrink-0 items-center gap-2">
+          {isWindows && saveMenu}
+          <button type="button" aria-pressed={historyOpen} disabled={iconState === "generating" || !!pipeline.historyError || savingExport}
+            onClick={() => setHistoryOpen(value => !value)}
+            className={cn("flex items-center gap-2 px-3 h-8 rounded-lg text-xs font-medium non-draggable disabled:opacity-40", historyOpen ? "bg-secondary text-foreground" : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground")}>
+            <History className="w-3.5 h-3.5" />History
+          </button>
+          {!isWindows && saveMenu}
+        </div>
+        {showStatus && (
+          <TitleBarStatus
+            label={pipeline.progress.label}
+            fraction={pipeline.progress.fraction}
+            isError={pipeline.status === "error"}
+          />
+        )}
+      </header>
 
       {pipeline.historyError && <div className="absolute top-14 left-4 right-4 z-40 rounded-lg bg-amber-950 text-amber-100 px-3 py-2 text-xs" role="alert">
         {pipeline.historyError} <button className="underline ml-1" onClick={() => void pipeline.retryHistory()} disabled={pipeline.retryingHistory}>{pipeline.retryingHistory ? "Saving…" : "Try again"}</button>
       </div>}
 
       {historyOpen && <IconHistory onClose={() => setHistoryOpen(false)} onContinue={continueFromHistory}
-        onSave={id => saveIcon(id)} onRemoved={id => setRemovedIds(previous => new Set([...previous, id]))}
-        revision={historyRevision + pipeline.historyRevision} />}
+        onSave={(id, format) => saveIcon(format, id)} onRemoved={id => setRemovedIds(previous => new Set([...previous, id]))}
+        revision={pipeline.historyRevision} />}
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto" inert={historyOpen} style={{ visibility: historyOpen ? "hidden" : undefined }}>
 

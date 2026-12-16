@@ -21,17 +21,14 @@ export function TitleBarStatus({
           />
         </div>
       )}
-      {/* Small label centered in the 56px title bar. */}
-      <div className="absolute top-0 left-0 right-0 h-14 flex items-center justify-center pointer-events-none z-40">
-        <span
-          className={cn(
-            "text-[11px] tabular-nums select-none",
-            isError ? "text-destructive" : "text-muted-foreground/60",
-          )}
-        >
-          {isError ? label : `${label} · ${Math.round(fraction * 100)}%`}
-        </span>
-      </div>
+      <span
+        className={cn(
+          "flex-1 truncate text-center text-[11px] tabular-nums select-none pointer-events-none",
+          isError ? "text-destructive" : "text-muted-foreground/60",
+        )}
+      >
+        {isError ? label : `${label} · ${Math.round(fraction * 100)}%`}
+      </span>
     </>
   )
 }

@@ -1,9 +1,9 @@
 import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import path from "node:path";
-import { codexExecutablePaths, executableFile, getCodexAppPath } from "./codex-location";
+import { codexExecutableName, codexExecutablePaths, executableFile, getCodexAppPath } from "./codex-location";
 
-export const fallbackBinPaths = ["/opt/homebrew/bin", "/usr/local/bin", path.join(homedir(), ".local/bin")];
+export const fallbackBinPaths = process.platform === "win32" ? [] : ["/opt/homebrew/bin", "/usr/local/bin", path.join(homedir(), ".local/bin")];
 
 // The unified ChatGPT app retains the Codex bundle identifier. Query AppKit
 // directly through the system JXA bridge; this does not send Apple Events to apps.
@@ -26,7 +26,6 @@ function run(argv) {
 `;
 
 async function discoverAppBundles(): Promise<string[]> {
-  if (process.platform !== "darwin") return [];
   try {
     const stdout = await new Promise<string>((resolve, reject) => {
       execFile("/usr/bin/osascript",
@@ -49,14 +48,15 @@ export async function findCodexCandidates(appPath = getCodexAppPath()): Promise<
   const override = appPath ? codexExecutablePaths(appPath)
     : process.env.MOICONS_CODEX_PATH ? [process.env.MOICONS_CODEX_PATH] : undefined;
 
-  const bundles = override ? [] : await discoverAppBundles();
+  const bundles = process.platform === "darwin" && !override ? [
+    ...await discoverAppBundles(),
+    ...["/Applications", path.join(homedir(), "Applications")].flatMap(root =>
+      ["ChatGPT.app", "Codex.app"].map(app => path.join(root, app))),
+  ] : [];
   const candidates = override ?? [
     ...bundles.flatMap(codexExecutablePaths),
-    ...["/Applications", path.join(homedir(), "Applications")].flatMap((root) =>
-      ["ChatGPT.app", "Codex.app"].flatMap((app) => codexExecutablePaths(path.join(root, app)))),
-    // Finder-launched apps usually have a much smaller PATH than a terminal.
     ...[...(process.env.PATH || "").split(path.delimiter), ...fallbackBinPaths]
-      .filter(Boolean).map((dir) => path.join(dir, "codex")),
+      .filter(Boolean).map(dir => path.join(dir, codexExecutableName)),
   ];
   const available: string[] = [];
   for (const candidate of new Set(candidates)) if (await executableFile(candidate)) available.push(candidate);

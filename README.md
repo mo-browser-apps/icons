@@ -1,6 +1,6 @@
-# MōIcons — create app icons for macOS
+# MōIcons — create app icons for macOS and Windows
 
-A simple desktop app for generating **macOS app icons** in the `*.icns` format with AI. You describe what you want, optionally attach a reference image, pick from several variants, refine the chosen design, then save a proper `*.icns` bundle and the `*.iconset` folder with all standard sizes.
+MōIcons generates app icons with AI. Describe your design, optionally attach a reference image, then pick and refine a variant. Save the finished artwork as a Windows **.ico** file or a macOS **.icns** file with a companion **.iconset** folder.
 
 Choose **ChatGPT** or an **API key** in the setup wizard. You can change the connection later in generation settings beside the prompt.
 
@@ -28,9 +28,9 @@ https://github.com/user-attachments/assets/1c87f99d-993f-408b-bd32-a1eb6552eada
 - **Refine workflow.** After you confirm one variant, new generations use its original artwork as the reference. Export masks, margins and shadows are kept out of model edits so they do not accumulate.
 - **References during refinement.** Drop or paste one image into the editor to guide the next change to your current icon. Preview or remove it before generating. Both images and your instruction are sent together; regenerating keeps the same inputs. Selecting a result clears the reference for the next edit and continues the existing History chain. Models that cannot use an extra reference show an inline message with **Choose model**; your attachment and prompt stay in place. OpenRouter support is checked per provider and effort, while direct providers use documented model support. Unknown models require choosing a supported model.
 - **Keep your work.** Stopping or failing regeneration preserves the previous variants and selection. Stop cancels active requests and retries; requests already processed by the service may still count toward usage.
-- **Local icon history.** Completed generations automatically keep every usable variant and its prompt on this Mac. Open **History** to revisit a design, continue editing, or export it again. Right-click an icon to copy its prompt, reveal its last export in Finder, or remove its history copy. Removing history never deletes exported files. If keeping a generation fails, the artwork stays visible with a retry action and a warning before quitting.
+- **Local icon history.** Completed generations automatically keep every usable variant and its prompt on this device. Open **History** to revisit a design, continue editing, or export it again. Right-click an icon to copy its prompt, show its last export in its folder, or remove its history copy. Removing history never deletes exported files. If keeping a generation fails, the artwork stays visible with a retry action and a warning before quitting.
 - **Preview.** Generated artwork is prepared as a 1024×1024 PNG with a macOS 15 contour, transparent margins, smooth edges and a soft outer shadow. The UI displays this finished PNG without adding another mask or shadow.
-- **Export & Save.** The same finished PNG is resized into all standard **`.iconset`** sizes and packed into **`.icns`**, including its transparency and shadow. The saved file carries its own shape for Finder, Dock and DMG windows.
+- **Export & Save.** Both formats use the same finished PNG, including its transparency and shadow. Windows ICO contains ten sizes from 16 to 256 pixels. macOS ICNS includes standard and Retina sizes through 1024 pixels.
 
 Quitting with an unsaved icon triggers a confirmation dialog.
 
@@ -62,7 +62,7 @@ npm run dev:mock
 
 The ChatGPT connection uses Codex App Server internally: a private `codex app-server` process with ChatGPT authentication. It does not copy authentication tokens or change the user's Codex configuration. It disables shell, app, plugin, MCP, and subagent tools for image sessions, uses a temporary reference directory, and closes the process after the operation. Stop interrupts the active Codex turn and prevents further variants; generation already processed by the service may still count toward usage. Failed image requests are not automatically repeated.
 
-MōIcons discovers ChatGPT and older Codex apps by their macOS bundle identifier, checking running apps before registered installations. This supports renamed apps and custom installation folders. It also checks `ChatGPT.app` and `Codex.app` in `/Applications` and `~/Applications`, then `PATH` and common CLI locations. Automatic detection tries the next candidate if a process cannot start or complete its initial handshake. Account operations and image requests are not retried against another installation. A saved **App location** takes highest priority, followed by `MOICONS_CODEX_PATH` (an absolute executable path), then automatic detection. An unusable explicit override produces an error instead of silently choosing another installation. A Codex version with the built-in image generation tool and app-server `imageGeneration` events is required. This integration was verified with `codex-cli 0.155.0-alpha.16.4`; older installations may need updating.
+MōIcons discovers ChatGPT and older Codex apps by their macOS bundle identifier, checking running apps before registered installations. This supports renamed apps and custom installation folders. It also checks `ChatGPT.app` and `Codex.app` in `/Applications` and `~/Applications`, then `PATH` and common CLI locations. On Windows it searches `PATH` for `codex.exe`, and on Linux it searches for `codex`. **Browse…** can select the executable directly on either platform. Automatic detection tries the next candidate if a process cannot start or complete its initial handshake. Account operations and image requests are not retried against another installation. A saved **App location** takes highest priority, followed by `MOICONS_CODEX_PATH` (an absolute executable path), then automatic detection. An unusable explicit override produces an error instead of silently choosing another installation. A Codex version with the built-in image generation tool and app-server `imageGeneration` events is required. This integration was verified with `codex-cli 0.155.0-alpha.16.4`; older installations may need updating.
 
 Run provider and connection tests without API calls:
 
@@ -105,8 +105,8 @@ Release builds read it from the `SENTRY_DSN` GitHub Actions secret.
 3. Press **Generate** (or **Enter**). Wait for **three** previews.
 4. **Pick a variant** to move into refine mode, or generate again from scratch.
 5. In **refine** mode, adjust the prompt and generate again; the confirmed icon's original artwork is used as reference for the next batch.
-6. When satisfied, click **Save**. Choose a **`.icns`** path; the app writes **`YourName.icns`** and **`YourName.iconset`** in that folder (replacing existing files only if you confirm).
-7. Use **Reveal in Finder** from the success UI if you want to open the save location.
+6. Click **Save** and choose **Windows (.ico)** or **macOS (.icns)**, then choose a destination. The Windows option writes one file. The macOS option also writes a companion **.iconset** folder. Both options are available under **Save as…** in History.
+7. Choose **Show in folder** to reveal the exported icon. To use the ICO on a Windows shortcut, open its **Properties → Shortcut → Change Icon**, then browse to the saved file.
 
 ## Inspect an icon
 
@@ -150,7 +150,7 @@ It uses in-memory History fixtures without provider calls or History writes.
 
 ## Project layout
 
-- **`src/main/`** — window, IPC, prompt building, provider selection, **`icns`** assembly.
+- **`src/main/`** — window, IPC, prompt building, provider selection, ICO and ICNS export.
 - **`src/renderer/`** — React UI, icon preparation, generation pipeline state.
 
 ## Icon preparation
@@ -173,14 +173,23 @@ The app's own macOS icon uses this same treatment: `assets/app-artwork.png` is
 the untouched source, `assets/app-macos.png` is the prepared master, and
 `assets/app.icns` is the bundled icon (also used for the DMG volume icon).
 
-The 16px and 32px non-Retina ICNS entries are encoded with premultiplied color
-channels to preserve translucent edges (the Sequoia `iconutil` conversion can
-otherwise introduce bright fringes). Larger and Retina entries retain PNG data.
+Export uses MōBrowser’s image resizer on every platform. The ICO contains a 256px
+PNG and smaller 32-bit bitmaps with transparency masks. The 16px and 32px
+non-Retina ICNS entries use separate color and alpha channels. Larger and
+Retina entries use PNG.
 
-For a repeatable export check, start `ICON_PROVIDER=mock npm run dev -- --automation`
-and run `node tests/icon-export.mjs` in another terminal. This checks the rendered
-alpha mask and shadow, rectangular input, all ten exported sizes, and an ICNS
-decode roundtrip without calling an image provider. `tests/fixtures/flower.svg`
+For a repeatable export check, start the app with the mock provider. On macOS
+and Linux, run `ICON_PROVIDER=mock npm run dev -- --automation`. In Windows
+PowerShell, run:
+
+```powershell
+$env:ICON_PROVIDER = "mock"
+npm.cmd run dev -- --automation
+```
+
+Run `node tests/icon-export.mjs` in a second terminal. It verifies the
+prepared artwork, all exported sizes and transparency. On macOS it also checks
+an ICNS roundtrip through Apple’s decoder. `tests/fixtures/flower.svg`
 is deterministic sample artwork for visual comparisons, not a model-quality test.
 
 ## Download
