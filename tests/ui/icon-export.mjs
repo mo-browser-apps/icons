@@ -1,5 +1,5 @@
 // Run against the real Chromium renderer: ICON_PROVIDER=mock npm run dev -- --automation
-// Then: node tests/icon-export.mjs [output-directory]
+// Then: node tests/ui/icon-export.mjs [output-directory]
 // No image API calls; native export uses an automatically answered save dialog.
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { PNG } from "pngjs"
-import { agent, mobrowser } from "./helpers/mobrowser-cli.mjs"
+import { agent, mobrowser } from "../helpers/mobrowser-cli.mjs"
 
 const output = path.resolve(process.argv[2] ?? mkdtempSync(path.join(tmpdir(), "moicons-export-")))
 mkdirSync(output, { recursive: true })

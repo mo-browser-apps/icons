@@ -3,7 +3,7 @@ import { test as nodeTest } from "node:test";
 import { chmod, copyFile, mkdtemp, readFile, rm, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { mainLoader } from "./helpers/load-main.mjs";
+import { mainLoader } from "../helpers/load-main.mjs";
 
 // Codex stand-ins here are POSIX executables, which Windows cannot start.
 const test = process.platform === "win32" ? nodeTest.skip : nodeTest;
@@ -12,7 +12,7 @@ const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAus
 async function fixture(t, scenario = "success", env = {}, prefs) {
   const dir = await mkdtemp(path.join(tmpdir(), "moicons-protocol-test-"));
   const executable = path.join(dir, "codex");
-  await copyFile(new URL("./fixtures/codex-server.mjs", import.meta.url), executable);
+  await copyFile(new URL("../fixtures/codex-server.mjs", import.meta.url), executable);
   await chmod(executable, 0o700);
   await symlink(process.execPath, path.join(dir, "node"));
   const logfile = path.join(dir, "events.jsonl");

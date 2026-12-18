@@ -1,5 +1,5 @@
 // Run with a development app already open: ICON_PROVIDER=mock npm run dev -- --automation
-// Then: node tests/release-regressions.mjs
+// Then: node tests/ui/release-regressions.mjs
 // Resets the renderer. Generation replies are isolated; no paid API calls or settings changes.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-const fixtures = JSON.parse(readFileSync(new URL("./fixtures/generated-images.json", import.meta.url), "utf8"));
+const fixtures = JSON.parse(readFileSync(new URL("../fixtures/generated-images.json", import.meta.url), "utf8"));
 const output = mkdtempSync(path.join(tmpdir(), "moicons-release-regressions-"));
 const agent = (...args) => JSON.parse(execFileSync("npm", ["run", "--silent", "mobrowser", "--", "agent", ...args], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024, timeout: 45000 }));
 const evaluate = (fn, ...args) => agent("eval", "--expr", `(${fn.toString()})(${args.map((arg) => JSON.stringify(arg)).join(",")})`).value;

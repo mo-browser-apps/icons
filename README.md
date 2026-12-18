@@ -70,14 +70,14 @@ npm test
 ```
 
 With `ICON_PROVIDER=mock npm run dev -- --automation` open, run
-`node tests/refinement-references-ui.mjs` to verify drop/paste, preview, model
+`node tests/ui/refinement-references-ui.mjs` to verify drop/paste, preview, model
 compatibility, cancellation, regeneration, and History parent links. It isolates
 provider replies, settings, and History writes and captures the real UI with
 fixture artwork in `tasks/evidence/refinement-references/`.
 
 For attachment, cancellation and refinement regressions, start
 `ICON_PROVIDER=mock npm run dev -- --automation`, then run
-`node tests/release-regressions.mjs` in another terminal. The check resets the
+`node tests/ui/release-regressions.mjs` in another terminal. The check resets the
 renderer, answers native file dialogs automatically, and isolates generation
 replies without calling an image provider or changing connection settings.
 
@@ -132,14 +132,14 @@ bundled runtime currently supports these through XMLHttpRequest, but not Fetch
 or request bodies. Other application actions remain on the generated IPC API.
 
 With `npm run dev -- --automation` running, verify the complete preview workflow
-with `node tests/icon-preview-ui.mjs`. It uses fixture generation without paid
+with `node tests/ui/icon-preview-ui.mjs`. It uses fixture generation without paid
 API calls or History writes, and saves screenshots in `.mobrowser/zoom-review/`.
 The wheel/trackpad input check uses this app's existing debugging endpoint at
 port 9222 (`MOICONS_CDP_URL` overrides it).
-With an icon preview open, `node tests/icon-preview-zoom.mjs` checks pointer
+With an icon preview open, `node tests/ui/icon-preview-zoom.mjs` checks pointer
 anchoring from Fit, below Fit, and during rapid pinches after panning. It uses
 the same debugging endpoint without changing the editor or History.
-With no preview open, `node tests/icon-preview-history-ui.mjs` verifies switching
+With no preview open, `node tests/ui/icon-preview-history-ui.mjs` verifies switching
 History variants in the same viewer, reopening an icon, and restoring focus.
 It uses in-memory History fixtures without provider calls or History writes.
 
@@ -182,7 +182,7 @@ $env:ICON_PROVIDER = "mock"
 npm.cmd run dev -- --automation
 ```
 
-Run `node tests/icon-export.mjs` in a second terminal. It verifies the
+Run `node tests/ui/icon-export.mjs` in a second terminal. It verifies the
 prepared artwork, all exported sizes and transparency. On macOS it also checks
 an ICNS roundtrip through Apple’s decoder. `tests/fixtures/flower.svg`
 is deterministic sample artwork for visual comparisons, not a model-quality test.

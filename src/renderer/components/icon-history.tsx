@@ -64,7 +64,7 @@ export function IconHistory({ onClose, onContinue, onSave, onRemoved, revision }
   useEffect(() => {
     void load()
     return () => { request.current++ }
-  }, [revision]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [revision])
   useEffect(() => { closeButton.current?.focus() }, [])
   useEffect(() => {
     const key = (event: KeyboardEvent) => {

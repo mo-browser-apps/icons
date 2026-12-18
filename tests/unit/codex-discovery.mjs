@@ -7,7 +7,7 @@ import path from "node:path";
 import { test as nodeTest } from "node:test";
 import { promisify } from "node:util";
 import vm from "node:vm";
-import { mainLoader } from "./helpers/load-main.mjs";
+import { mainLoader } from "../helpers/load-main.mjs";
 
 // Codex stand-ins here are POSIX executables, which Windows cannot start.
 const test = process.platform === "win32" ? nodeTest.skip : nodeTest;

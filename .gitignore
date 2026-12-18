@@ -9,6 +9,7 @@ node_modules/
 build/
 dist/
 out/
+*.tsbuildinfo
 
 # Generated code.
 gen/

@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { mainLoader } from "./helpers/load-main.mjs";
+import { mainLoader } from "../helpers/load-main.mjs";
 
-const fixtures = JSON.parse(readFileSync(new URL("./fixtures/generated-images.json", import.meta.url), "utf8"));
+const fixtures = JSON.parse(readFileSync(new URL("../fixtures/generated-images.json", import.meta.url), "utf8"));
 const source = file => path.resolve(`src/main/lib/${file}.ts`);
 const request = { positivePrompt: "Keep the shape, use the reference colors", negativePrompt: "", count: 1,
   referenceImageB64: fixtures.png, additionalReferenceImageB64: fixtures.jpeg };
