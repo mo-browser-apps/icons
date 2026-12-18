@@ -2,11 +2,6 @@ syntax = "proto3";
 
 import "google/protobuf/empty.proto";
 
-message ApplicationMetadata {
-  string name = 1;
-  string version = 2;
-}
-
 message SetThemeRequest {
   string theme = 1;
 }
@@ -238,7 +233,6 @@ service AppService {
   rpc GetIconHistory(IconHistoryIdRequest) returns (GetIconHistoryResponse);
   rpc RemoveIconHistory(IconHistoryIdRequest) returns (google.protobuf.Empty);
   rpc RevealIconHistoryExport(IconHistoryIdRequest) returns (google.protobuf.Empty);
-  rpc GetApplicationMetadata(google.protobuf.Empty) returns (ApplicationMetadata);
   rpc SetTheme(SetThemeRequest) returns (google.protobuf.Empty);
   rpc SetUnsavedIconState(SetUnsavedIconStateRequest) returns (google.protobuf.Empty);
   rpc SaveIcon(SaveIconRequest) returns (SaveIconResponse);

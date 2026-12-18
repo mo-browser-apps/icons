@@ -225,7 +225,7 @@ export function registerFeedbackService(win: BrowserWindow): void {
         try {
           if (!file) throw new Error('unknown attachment');
           const info = await stat(file.path);
-          if (!info.isFile() || info.size > MAX_ATTACHMENT_BYTES) throw new Error('too large');
+          if (!info.isFile() || info.size === 0 || info.size > MAX_ATTACHMENT_BYTES) throw new Error('empty or too large');
           attachments.push({ name: file.name, type: file.type, data: new Uint8Array(await readFile(file.path)) });
         } catch {
           missing = true;

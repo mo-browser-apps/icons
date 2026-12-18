@@ -1,4 +1,4 @@
-import './sentry';
+import { registerCrashReportService, startCrashReports } from './lib/crash-reports';
 import { app, BrowserWindow, workspace, ipc, Menu, MenuItem, MenuWithRole, Theme } from '@mobrowser/api';
 import { companionIconset, exists, iconPathFor, writeIcon } from './lib/save-icon';
 import { IconHistoryStore } from './lib/icon-history';
@@ -47,6 +47,8 @@ import {
   getStoredApiProvider,
   hasApiKeyInPrefs,
 } from './lib/openai-api-key';
+
+startCrashReports();
 
 const GITHUB_REPOSITORY_URL = 'https://github.com/mo-browser-apps/icons';
 
@@ -211,6 +213,7 @@ win.centerWindow();
 win.show();
 const iconPreview = registerIconPreview(win);
 registerFeedbackService(win);
+registerCrashReportService(win);
 void checkForUpdates(win);
 
 win.handle('close', async () => {
@@ -264,13 +267,6 @@ ipc.registerService(AppServiceDescriptor, {
     workspace.showPath(entry.exportPath);
     return {};
   },
-  async GetApplicationMetadata() {
-    return {
-      name: app.name,
-      version: app.version,
-    };
-  },
-
   async SetTheme(request: SetThemeRequest) {
     app.setTheme(request.theme as Theme);
     return {};

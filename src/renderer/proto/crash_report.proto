@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+import "google/protobuf/empty.proto";
+
+message PendingCrashResponse {
+  bool found = 1;
+  // Exactly the report the app would send, as indented JSON.
+  string report_json = 2;
+  bool has_log = 3;
+  bool has_dump = 4;
+}
+
+message SendCrashRequest {
+  // Up to 1,000 characters; empty when blank.
+  string comment = 1;
+  // Only what the user typed in the optional email field; empty when blank.
+  string email = 2;
+  bool include_log = 3;
+  bool include_dump = 4;
+}
+
+message SendCrashResponse {
+  // "sent", "sent-without-files", "refused" or "failed".
+  string result = 1;
+}
+
+// The main window asks once after it loads whether the app crashed last time,
+// and hands the user's answer to the main process, which sends it to Drover.
+service CrashReportService {
+  rpc Pending(google.protobuf.Empty) returns (PendingCrashResponse);
+  rpc Send(SendCrashRequest) returns (SendCrashResponse);
+  rpc Decline(google.protobuf.Empty) returns (google.protobuf.Empty);
+}

@@ -38,7 +38,6 @@ Quitting with an unsaved icon triggers a confirmation dialog.
 
 - macOS 14 (Apple Silicon) or later.
 - [Node.js](https://nodejs.org/en/download/) 24.14.1 (LTS) or later.
-- [MōBrowser](https://teamdev.com/mobrowser/) 2.19.0 or later.
 
 ## Setup
 
@@ -64,13 +63,12 @@ The ChatGPT connection uses Codex App Server internally: a private `codex app-se
 
 MōIcons discovers ChatGPT and older Codex apps by their macOS bundle identifier, checking running apps before registered installations. This supports renamed apps and custom installation folders. It also checks `ChatGPT.app` and `Codex.app` in `/Applications` and `~/Applications`, then `PATH` and common CLI locations. On Windows it searches `PATH` for `codex.exe`, and on Linux it searches for `codex`. **Browse…** can select the executable directly on either platform. Automatic detection tries the next candidate if a process cannot start or complete its initial handshake. Account operations and image requests are not retried against another installation. A saved **App location** takes highest priority, followed by `MOICONS_CODEX_PATH` (an absolute executable path), then automatic detection. An unusable explicit override produces an error instead of silently choosing another installation. A Codex version with the built-in image generation tool and app-server `imageGeneration` events is required. This integration was verified with `codex-cli 0.155.0-alpha.16.4`; older installations may need updating.
 
-Run provider and connection tests without API calls:
+Run the tests that need no API calls or running app:
 
 ```bash
-node --test tests/api-key-settings.mjs tests/image-models.mjs tests/gemini.mjs tests/generation-errors.mjs tests/openrouter.mjs tests/codex.mjs tests/codex-discovery.mjs tests/codex-location.mjs tests/codex-startup.mjs tests/image-requests.mjs
+npm test
 ```
 
-Reference refinement checks: `node --test tests/refinement-references.mjs`.
 With `ICON_PROVIDER=mock npm run dev -- --automation` open, run
 `node tests/refinement-references-ui.mjs` to verify drop/paste, preview, model
 compatibility, cancellation, regeneration, and History parent links. It isolates
@@ -93,10 +91,7 @@ npm run build
 
 Updates are on only when `app.updateServerUrl` in `mobrowser.conf.json` is set. It stays empty in the
 repository; the Drover release workflow fills it in for every release build. **Help ▸ Send Feedback…**
-sends messages to Drover.
-
-Production Sentry telemetry is included only when `SENTRY_DSN` is set during the build.
-Release builds read it from the `SENTRY_DSN` GitHub Actions secret.
+sends messages to Drover. After a crash, the next launch offers to send a crash report to Drover.
 
 ## How to use the app
 
@@ -194,4 +189,4 @@ is deterministic sample artwork for visual comparisons, not a model-quality test
 
 ## Download
 
-You can download the app from the [releases page](https://github.com/mo-browser-apps/icons/releases). All releases are signed and notarized by Apple.
+You can download the app from the [releases page](https://github.com/mo-browser-apps/icons/releases). macOS releases are signed and notarized by Apple; Windows releases are code-signed.
