@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test as nodeTest } from "node:test";
 import { chmod, copyFile, mkdtemp, readFile, rm, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { mainLoader } from "./helpers/load-main.mjs";
+
+// Codex stand-ins here are POSIX executables, which Windows cannot start.
+const test = process.platform === "win32" ? nodeTest.skip : nodeTest;
 
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII=";
 async function fixture(t, scenario = "success", env = {}, prefs) {

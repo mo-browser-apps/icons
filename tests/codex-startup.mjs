@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { test as nodeTest } from "node:test";
 import { mainLoader } from "./helpers/load-main.mjs";
+
+// Codex stand-ins here are POSIX executables, which Windows cannot start.
+const test = process.platform === "win32" ? nodeTest.skip : nodeTest;
 
 async function subject(t, scenarios) {
   const root = await mkdtemp(path.join(tmpdir(), "moicons-startup-"));

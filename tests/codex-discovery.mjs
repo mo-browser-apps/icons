@@ -4,10 +4,13 @@ import { constants } from "node:fs";
 import { chmod, copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { test as nodeTest } from "node:test";
 import { promisify } from "node:util";
 import vm from "node:vm";
 import { mainLoader } from "./helpers/load-main.mjs";
+
+// Codex stand-ins here are POSIX executables, which Windows cannot start.
+const test = process.platform === "win32" ? nodeTest.skip : nodeTest;
 
 const bundled = (app) => path.join(app, "Contents/Resources/codex");
 const packaged = (app) => path.join(app, "Contents/Resources/codex-cli/bin/codex");
