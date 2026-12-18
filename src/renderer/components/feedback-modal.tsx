@@ -3,7 +3,7 @@ import { LoaderCircle, Paperclip, X } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { ipc } from "@/gen/ipc"
 import type { FeedbackAttachment } from "@/gen/feedback"
-import { cn } from "@/lib/utils"
+import { cn, EMAIL } from "@/lib/utils"
 
 // The main process enforces the same limits (src/main/lib/feedback.ts).
 const MAX_TEXT_LENGTH = 5000
@@ -30,6 +30,9 @@ function attachmentProblem(files: FeedbackAttachment[]) {
   const tooLarge = files.filter((file) => file.size > MAX_ATTACHMENT_BYTES)
   if (tooLarge.length === 1) return `“${tooLarge[0].name}” is larger than 20 MB. Remove it to send.`
   if (tooLarge.length > 1) return `${tooLarge.length} files are larger than 20 MB. Remove them to send.`
+  const empty = files.filter((file) => file.size === 0)
+  if (empty.length === 1) return `“${empty[0].name}” is empty. Remove it to send.`
+  if (empty.length > 1) return `${empty.length} files are empty. Remove them to send.`
   const extra = files.length - MAX_ATTACHMENTS
   return extra > 0 ? `You can attach up to ${MAX_ATTACHMENTS} files. Remove ${extra} to send.` : ""
 }
@@ -43,13 +46,15 @@ export function FeedbackModal({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState("")
   const [category, setCategory] = useState("")
   const [email, setEmail] = useState("")
+  const [emailLeft, setEmailLeft] = useState(false)
   const [files, setFiles] = useState<FeedbackAttachment[]>([])
   const [pickFailed, setPickFailed] = useState(false)
   const [status, setStatus] = useState<Status>("editing")
   const sending = status === "sending"
   const sent = status === "sent" || status === "sent-without-files"
   const problem = attachmentProblem(files)
-  const canSend = !!text.trim() && !problem && !sending
+  const emailInvalid = !!email.trim() && !EMAIL.test(email.trim())
+  const canSend = !!text.trim() && !problem && !emailInvalid && !sending
 
   // A native modal dialog, so it also opens above the generation settings dialog.
   useEffect(() => {
@@ -70,6 +75,7 @@ export function FeedbackModal({ onClose }: { onClose: () => void }) {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
+    setEmailLeft(true)
     if (!canSend) return
     setStatus("sending")
     try {
@@ -131,8 +137,11 @@ export function FeedbackModal({ onClose }: { onClose: () => void }) {
         <div className="space-y-1.5">
           <label htmlFor={`${id}-email`} className="text-xs font-medium">Email (optional)</label>
           <Input id={`${id}-email`} type="email" value={email} disabled={sending} spellCheck={false} placeholder="you@example.com"
-            aria-describedby={`${id}-email-hint`} onChange={(event) => setEmail(event.target.value)} className="h-9 focus-visible:ring-offset-0" />
-          <p id={`${id}-email-hint`} className="text-xs text-muted-foreground">Only used to reply to you.</p>
+            aria-describedby={`${id}-email-hint`} aria-invalid={emailLeft && emailInvalid} onBlur={() => setEmailLeft(true)}
+            onChange={(event) => setEmail(event.target.value)} className="h-9 focus-visible:ring-offset-0" />
+          {emailLeft && emailInvalid
+            ? <p id={`${id}-email-hint`} role="alert" className="text-xs text-destructive">Enter a valid email address.</p>
+            : <p id={`${id}-email-hint`} className="text-xs text-muted-foreground">Only used to reply to you.</p>}
         </div>
 
         {files.length > 0 && <ul aria-label="Attached files" className="space-y-1">

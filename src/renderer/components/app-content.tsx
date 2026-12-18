@@ -2,10 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { History } from "lucide-react"
 import { IconHistory } from "@/components/icon-history"
 import type { GetIconHistoryResponse, IconFormat, ReferenceSupportResponse } from "@/gen/app"
+import type { PendingCrashResponse } from "@/gen/crash_report"
 import { MacOSIcon } from "@/components/macos-icon"
 import { PromptInput, type PrimaryAction } from "@/components/prompt-input"
 import { GenerationSettings } from "@/components/generation-settings"
 import { ErrorModal, generationErrorSuggestsConnectionIssue } from "@/components/error-modal"
+import { CrashReportModal } from "@/components/crash-report-modal"
 import { FeedbackModal } from "@/components/feedback-modal"
 import { SaveIconMenu } from "@/components/save-icon-menu"
 import { SaveSuccessModal } from "@/components/save-success-modal"
@@ -33,6 +35,7 @@ export function AppContent() {
     null
   )
   const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const [crash, setCrash] = useState<PendingCrashResponse | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [baseHistoryId, setBaseHistoryId] = useState("")
   const [removedIds, setRemovedIds] = useState<Set<string>>(new Set())
@@ -53,6 +56,11 @@ export function AppContent() {
   const unarchivedSelection = useRef<number | null>(null)
 
   const pipeline = useIconPipeline()
+
+  // A crash in the last launch: ask whether to send its report.
+  useEffect(() => {
+    ipc.crashReport.Pending({}).then((pending) => { if (pending.found) setCrash(pending) }).catch(() => {})
+  }, [])
 
   // Help ▸ Send Feedback…
   useEffect(() => {
@@ -254,6 +262,8 @@ export function AppContent() {
       )}
 
       {feedbackOpen && <FeedbackModal onClose={() => setFeedbackOpen(false)} />}
+
+      {crash && <CrashReportModal crash={crash} onClose={() => setCrash(null)} />}
 
       {saveSuccess && (
         <SaveSuccessModal
