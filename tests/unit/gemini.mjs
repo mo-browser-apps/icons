@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { mainLoader } from "./helpers/load-main.mjs";
+import { mainLoader } from "../helpers/load-main.mjs";
 
-const source = (file) => fileURLToPath(new URL(`../src/main/lib/${file}.ts`, import.meta.url));
-const fixtures = JSON.parse(readFileSync(new URL("./fixtures/generated-images.json", import.meta.url), "utf8"));
+const source = (file) => fileURLToPath(new URL(`../../src/main/lib/${file}.ts`, import.meta.url));
+const fixtures = JSON.parse(readFileSync(new URL("../fixtures/generated-images.json", import.meta.url), "utf8"));
 const model = "gemini-nano-banana-2.1";
 const catalog = (names) => ({ models: names.map((name) => ({ name: `models/${name}` })) });
 const result = (format = "jpeg") => ({ status: "completed", steps: [{ type: "model_output", content: [

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { mainLoader } from "./helpers/load-main.mjs";
+import { mainLoader } from "../helpers/load-main.mjs";
 
-const source = (file) => fileURLToPath(new URL(`../src/${file}`, import.meta.url));
+const source = (file) => fileURLToPath(new URL(`../../src/${file}`, import.meta.url));
 const { generationErrorSuggestsConnectionIssue } = mainLoader({})(source("renderer/lib/generation-errors.ts"));
 
 test("Gemini authentication failures offer generation settings using the adapter's actual messages", async () => {

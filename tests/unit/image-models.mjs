@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { openAIModel, routerModel, validateSettings, compatibleRouterProviders, listImageModels } from "../src/main/lib/image-models.ts";
+import { openAIModel, routerModel, validateSettings, compatibleRouterProviders, listImageModels } from "../../src/main/lib/image-models.ts";
 
 const parameters = {
   aspect_ratio: { type: "enum", values: ["1:1"] },

@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test } from "node:test";
-import { mainLoader } from "./helpers/load-main.mjs";
+import { test as nodeTest } from "node:test";
+import { mainLoader } from "../helpers/load-main.mjs";
+
+// Codex stand-ins here are POSIX executables, which Windows cannot start.
+const test = process.platform === "win32" ? nodeTest.skip : nodeTest;
 
 async function subject(t, scenarios) {
   const root = await mkdtemp(path.join(tmpdir(), "moicons-startup-"));
@@ -14,7 +17,7 @@ async function subject(t, scenarios) {
     await mkdir(dir);
     await symlink(process.execPath, path.join(dir, "node"));
     const executable = path.join(dir, "codex");
-    await writeFile(executable, `#!/usr/bin/env node\nprocess.env.MOICONS_TEST_SCENARIO = ${JSON.stringify(scenarios[index])};\nawait import(${JSON.stringify(new URL("./fixtures/codex-server.mjs", import.meta.url).href)});\n`, { mode: 0o700 });
+    await writeFile(executable, `#!/usr/bin/env node\nprocess.env.MOICONS_TEST_SCENARIO = ${JSON.stringify(scenarios[index])};\nawait import(${JSON.stringify(new URL("../fixtures/codex-server.mjs", import.meta.url).href)});\n`, { mode: 0o700 });
     candidates.push(executable);
   }
   const load = mainLoader({ env: { PATH: "/usr/bin:/bin", MOICONS_TEST_LOG: log }, timers: {

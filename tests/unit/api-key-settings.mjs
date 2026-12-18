@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { mainLoader } from "./helpers/load-main.mjs";
+import { mainLoader } from "../helpers/load-main.mjs";
 
 const keyPref = "openai.apiKey";
 const defaultModel = "gpt-image-2.5-flare";
@@ -29,14 +29,14 @@ function subject(fetch, initial = { [keyPref]: "previous-key" }, persist = true,
     persist: () => { writes++; return persist; },
   };
   const load = mainLoader({ prefs, fetch, env });
-  const apiKeys = load(fileURLToPath(new URL("../src/main/lib/api-key-settings.ts", import.meta.url)));
-  const connection = load(fileURLToPath(new URL("../src/main/lib/generation-connection.ts", import.meta.url)));
-  const provider = load(fileURLToPath(new URL("../src/main/lib/image-provider.ts", import.meta.url)));
-  const settings = load(fileURLToPath(new URL("../src/main/lib/read-generation-settings.ts", import.meta.url)));
-  const imageSettings = load(fileURLToPath(new URL("../src/main/lib/generation-settings.ts", import.meta.url)));
-  const connectionHandler = load(fileURLToPath(new URL("../src/main/lib/set-generation-connection.ts", import.meta.url)));
-  const account = load(fileURLToPath(new URL("../src/main/lib/codex-account.ts", import.meta.url)));
-  const codexModels = load(fileURLToPath(new URL("../src/main/lib/codex-models.ts", import.meta.url)));
+  const apiKeys = load(fileURLToPath(new URL("../../src/main/lib/api-key-settings.ts", import.meta.url)));
+  const connection = load(fileURLToPath(new URL("../../src/main/lib/generation-connection.ts", import.meta.url)));
+  const provider = load(fileURLToPath(new URL("../../src/main/lib/image-provider.ts", import.meta.url)));
+  const settings = load(fileURLToPath(new URL("../../src/main/lib/read-generation-settings.ts", import.meta.url)));
+  const imageSettings = load(fileURLToPath(new URL("../../src/main/lib/generation-settings.ts", import.meta.url)));
+  const connectionHandler = load(fileURLToPath(new URL("../../src/main/lib/set-generation-connection.ts", import.meta.url)));
+  const account = load(fileURLToPath(new URL("../../src/main/lib/codex-account.ts", import.meta.url)));
+  const codexModels = load(fileURLToPath(new URL("../../src/main/lib/codex-models.ts", import.meta.url)));
   codexModels.readCodexModelSettings = async () => ({ codexSelectionId: "test-account-plus", model: "gpt-6.2-sol", models: [{ id: "gpt-6.2-sol", name: "GPT-6.2 Sol", qualities: [], maxReferenceImages: 2 }] });
   return {
     save: apiKeys.saveValidatedApiKey,

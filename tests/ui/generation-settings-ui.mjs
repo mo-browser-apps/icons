@@ -1,4 +1,4 @@
-// Run against a development app: node tests/generation-settings-ui.mjs
+// Run against a development app: node tests/ui/generation-settings-ui.mjs
 // If the already-running app has CDP but no agent server, set MOBROWSER_CDP_URL=http://localhost:9222.
 // Mounts the real settings component with fake IPC replies; never changes saved settings or calls a provider.
 import assert from "node:assert/strict";

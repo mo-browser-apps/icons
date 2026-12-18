@@ -3,10 +3,10 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { mainLoader } from "./helpers/load-main.mjs";
+import { mainLoader } from "../helpers/load-main.mjs";
 
-const root = fileURLToPath(new URL("../", import.meta.url));
-const fixtures = JSON.parse(readFileSync(new URL("./fixtures/generated-images.json", import.meta.url), "utf8"));
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const fixtures = JSON.parse(readFileSync(new URL("../fixtures/generated-images.json", import.meta.url), "utf8"));
 const success = () => Response.json({ data: [{ b64_json: fixtures.png }] });
 const endpoints = () => Response.json({ endpoints: [{ provider_tag: "example", supported_parameters: {
   aspect_ratio: { type: "enum", values: ["1:1"] }, input_references: { type: "range", min: 0, max: 1 },

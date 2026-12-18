@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { test as nodeTest } from "node:test";
 import { pathToFileURL } from "node:url";
-import { mainLoader } from "./helpers/load-main.mjs";
+import { mainLoader } from "../helpers/load-main.mjs";
+
+// Codex stand-ins here are POSIX executables, which Windows cannot start.
+const test = process.platform === "win32" ? nodeTest.skip : nodeTest;
 
 const key = "imageGeneration.chatgptAppPath";
 async function subject(t, { initial = "", persist = true, startError, accountError, account = null, layout = "legacy" } = {}) {

@@ -1,7 +1,7 @@
 // Run with ICON_PROVIDER=mock npm run dev -- --automation.
 // Uses local fixture artwork and the real history/export services; no image API calls.
 import assert from "node:assert/strict";
-import { agent } from "./helpers/mobrowser-cli.mjs";
+import { agent } from "../helpers/mobrowser-cli.mjs";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 

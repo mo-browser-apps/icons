@@ -10,7 +10,9 @@
     "build": "mobrowser build",
     "pack": "mobrowser pack",
     "gen": "mobrowser gen",
-    "test": "node --test tests/api-key-settings.mjs tests/codex-discovery.mjs tests/codex-location.mjs tests/codex-startup.mjs tests/codex.mjs tests/gemini.mjs tests/generation-errors.mjs tests/icon-history.mjs tests/image-models.mjs tests/image-requests.mjs tests/openrouter.mjs tests/refinement-references.mjs",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "test": "node --test \"tests/unit/*.mjs\"",
     "mobrowser": "mobrowser"
   },
   "dependencies": {
@@ -52,7 +54,6 @@
     "autoprefixer": "^10.7.1",
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^5.2.0",
-    "eslint-plugin-react-refresh": "^0.4.26",
     "postcss": "^8.5.35",
     "tailwindcss": "^4.1.4",
     "ts-proto": "^2.25.0",

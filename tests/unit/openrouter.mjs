@@ -3,10 +3,10 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { mainLoader } from "./helpers/load-main.mjs";
+import { mainLoader } from "../helpers/load-main.mjs";
 
-const root = fileURLToPath(new URL("../", import.meta.url));
-const fixtures = JSON.parse(readFileSync(new URL("./fixtures/generated-images.json", import.meta.url), "utf8"));
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const fixtures = JSON.parse(readFileSync(new URL("../fixtures/generated-images.json", import.meta.url), "utf8"));
 
 // Load the real provider and retry code without the native MōBrowser runtime.
 // Preferences and HTTP are isolated; no keys or paid generation are used.
